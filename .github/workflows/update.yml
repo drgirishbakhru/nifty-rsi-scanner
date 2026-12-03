@@ -1,16 +1,16 @@
 name: Strategy update
 
-# Started by the dashboard page's buttons ("Log in to Zerodha", "Update Intraday Swing", "Update everything",
-# "Update wider universe"),
+# Started by the dashboard page's buttons ("Refresh entire dashboard", "Log in to Zerodha", "Update Intraday Swing",
+# "Update Nifty 500", "Update wider universe"),
 # and by the "Run workflow" button on GitHub. On demand only: nothing runs on a schedule. This repo is public, so its logs are too: the scripts print only short status lines.
 
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "login = only save the Zerodha login; intraday = Intraday Swing tab only; full = everything; wide = Wider universe tab only"
+        description: "login = only save the Zerodha login; intraday = Intraday Swing tab only; full = Nifty 500 + Intraday + OI; wide = Wider universe tab only; all = the whole dashboard"
         type: choice
-        options: [intraday, full, wide, login]
+        options: [intraday, full, wide, all, login]
         default: intraday
       request_token:
         description: "Filled in by the page after a Zerodha login (leave empty)"
@@ -27,7 +27,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - name: Hide the login code in the log
         env:

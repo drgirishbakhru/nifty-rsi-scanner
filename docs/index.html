@@ -104,6 +104,25 @@
   .upd a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   .btn:disabled { opacity: .5; cursor: default; }
   .upd .note a { color: var(--accent); }
+  .rule.wide { max-width: none; }
+  .osum { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: baseline; color: var(--muted); font-size: .84rem; }
+  .osum b { color: var(--fg); font: 500 1.05rem var(--mono); font-variant-numeric: tabular-nums; }
+  .cols3 { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); margin-top: 10px; }
+  .col { border: 1px solid var(--line); border-radius: 10px; display: grid; grid-template-rows: auto 1fr; min-width: 0; background: var(--bg); }
+  .col h3 { margin: 0; font: 400 1.2rem/1.2 var(--serif); color: var(--fg); }
+  .colhd { padding: 12px 12px 10px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .stats div { display: grid; gap: 1px; }
+  .stats span { font-size: .7rem; color: var(--muted); }
+  .stats b { font: 500 .95rem var(--mono); font-variant-numeric: tabular-nums; color: var(--fg); }
+  .colhd .why b { font-weight: 600; color: var(--fg); }
+  .colbox { max-height: 60vh; overflow: auto; background: var(--panel); border-radius: 0 0 10px 10px; }
+  .colbox table { font-size: .78rem; }
+  .colbox th, .colbox td { padding: 6px 5px; }
+  details.sc { margin-top: 12px; }
+  details.sc summary { cursor: pointer; color: var(--fg); font-weight: 500; }
+  .upd .lead { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  .btn.big { font-size: .9rem; padding: 8px 16px; }
   footer { font-size: .75rem; color: var(--muted); }
   footer a { color: var(--muted); }
   @media (max-width: 40rem) { .hide-sm { display: none; } }
@@ -129,9 +148,13 @@
   </section>
 
   <section class="card upd" id="upd" hidden aria-label="Update">
+    <div class="lead">
+      <button type="button" class="btn solid big" id="upd-all">Refresh entire dashboard</button>
+      <span class="note">Nifty 500, Intraday Swing, Nifty OI, wider universe and trades, in one run (about 10–20 minutes).</span>
+    </div>
     <div class="controls">
       <a class="btn" id="kite-login" href="#">Log in to Zerodha</a>
-      <button type="button" class="btn solid" id="upd-intraday">Update Intraday Swing</button>
+      <button type="button" class="btn" id="upd-intraday">Update Intraday Swing</button>
       <button type="button" class="btn" id="upd-full">Update Nifty 500</button>
       <button type="button" class="btn" id="upd-wide">Update wider universe</button>
     </div>
@@ -145,7 +168,7 @@
     <div class="controls" id="sub"></div>
     <p class="rule" id="rule"></p>
     <p class="count" id="count" role="status" aria-live="polite"></p>
-    <div class="box"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+    <div class="box" id="mainbox"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
     <div class="controls">
       <button type="button" class="btn" id="copy">Copy TradingView symbols</button>
       <span class="note" id="copy-note" role="status"></span>
@@ -221,7 +244,7 @@
   let ENC = null, PW = null, KEY = null, busy = false;
   const API = 'https://api.github.com';
   const say = (h) => { $('upd-status').innerHTML = h; };
-  const setBusy = (b) => { busy = b; ['upd-intraday', 'upd-full', 'upd-wide'].forEach((id) => { $(id).disabled = b; }); };
+  const setBusy = (b) => { busy = b; ['upd-all', 'upd-intraday', 'upd-full', 'upd-wide'].forEach((id) => { $(id).disabled = b; }); };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const timeIST = (d) => d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
   function lastSixAM() {   // Zerodha logins expire at 6 AM IST
@@ -249,6 +272,7 @@
     try { KEY = await decrypt(enc, PW); } catch { return; }
     $('upd').hidden = false;
     $('kite-login').href = KEY.kite_login;
+    $('upd-all').onclick = () => run('all');
     $('upd-intraday').onclick = () => run('intraday');
     $('upd-full').onclick = () => run('full');
     $('upd-wide').onclick = () => run('wide');
@@ -263,14 +287,14 @@
     if (!rt && !(await kiteLogin())) { say(await loginNote()); return; }
     setBusy(true);
     const t0 = Date.now();
-    const what = mode === 'login' ? 'Saving your Zerodha login' : mode === 'full' ? 'Updating the Nifty 500 (a few minutes)' : mode === 'wide' ? 'Updating the wider universe (first run ~15 minutes, later a few)' : 'Updating Intraday Swing';
+    const what = mode === 'login' ? 'Saving your Zerodha login' : mode === 'all' ? 'Refreshing the entire dashboard (10–20 minutes)' : mode === 'full' ? 'Updating the Nifty 500 (a few minutes)' : mode === 'wide' ? 'Updating the wider universe (first run ~15 minutes, later a few)' : 'Updating Intraday Swing';
     say(`${what}… starting.`);
     try {
       const r = await gh(`/repos/${KEY.repo}/actions/workflows/${KEY.workflow}/dispatches`, {
         method: 'POST', body: JSON.stringify({ ref: 'main', inputs: { mode, request_token: rt } }) });
       if (r.status !== 204) throw new Error(r.status === 401 || r.status === 403 ? 'the GitHub key was refused (expired?). Run setup_cloud.py again.' : `GitHub said ${r.status}.`);
       let runInfo = null;
-      for (let i = 0; i < 225; i++) {          // up to ~30 minutes
+      for (let i = 0; i < 450; i++) {          // up to ~60 minutes
         await sleep(8000);
         const secs = Math.round((Date.now() - t0) / 1000);
         const q = await gh(`/repos/${KEY.repo}/actions/workflows/${KEY.workflow}/runs?event=workflow_dispatch&per_page=5`).then((x) => x.json()).catch(() => null);
@@ -346,7 +370,7 @@
       if (S.oi) list.push(['oi', 'Nifty OI', 4 + S.oi.calls.length + S.oi.puts.length]);
       if (S.universe) list.push(['n500', 'Nifty 500', S.universe.length]);
       if (S.wide) list.push(['wide', 'Wider universe', S.wide.rows.filter((r) => r.sig === 'BUY').length]);
-      if (S.trades || (S.wide && S.wide.trades)) list.push(['trades', 'Trades', (S.trades ? S.trades.open.length : 0) + (S.wide && S.wide.trades ? S.wide.trades.open.length : 0)]);
+      if (S.trades || (S.wide && S.wide.trades)) list.push(['trades', 'Trades', (S.trades ? S.trades.open.length : 0) + (S.wide && S.wide.trades ? S.wide.trades.open.length : 0) + ioOpen().length]);
     }
     list.push(['rsi', 'RSI > 70', RSI.filter((r) => r.exchange === 'NSE').length]);
     if (!list.some(([k]) => k === state.tab)) state.tab = list[0][0];
@@ -557,6 +581,9 @@
       rows.map((r) => `<tr class="${r.focus ? 'focus' : ''}">${symCell(r.s)}<td>${esc(r.strat.replace(' with ADX', ''))}</td><td>${r.tf}</td><td style="min-width:10rem">${pill(r.sig)}${r.focus ? ' ★' : ''}${r.why ? `<div class="why">${esc(r.why)}</div>` : ''}</td><td class="num">${fmt(r.sl)}</td><td class="num">${fmt(r.risk)}</td><td class="num">${fmt(r.close)}</td><td class="nowrap">${esc(r.since)}</td><td class="num">${pct(r.pnl)}</td>${techCells(U[r.s])}<td class="num">${fmt(r.mcap, 0)}</td>${segCell(r)}</tr>`));
   }
 
+  // Intraday Swing positions that are open now (from the Intraday Swing tab's data)
+  const ioOpen = () => (S && S.intraday ? S.intraday.rows.filter((r) => / open$/.test(r.status)) : []);
+
   // Trade history, rebuilt on each publish by replaying the strategies over the saved candles
   function viewTrades() {
     const t = state.t, have = { n500: S.trades, wide: S.wide && S.wide.trades };
@@ -568,8 +595,8 @@
     const sep = '<span class="sep"></span>';
     $('sub').innerHTML = [
       ...(have.n500 && have.wide ? [chip('uni', 'n500', 'Nifty 500'), chip('uni', 'wide', 'Wider universe'), sep] : []),
-      chip('view', 'open', `Open <span class="n">${T.open.length}</span>`), chip('view', 'closed', `Closed <span class="n">${T.closed.length}</span>`), sep,
-      chip('strat', 'all', 'Both strategies'), ...Object.entries(T.names).map(([k, n]) => chip('strat', k, esc(n.replace(' with ADX', '')))), sep,
+      chip('view', 'open', `Open <span class="n">${T.open.length + (t.uni === 'n500' ? ioOpen().length : 0)}</span>`), chip('view', 'closed', `Closed <span class="n">${T.closed.length}</span>`), sep,
+      ...(t.view === 'open' ? [] : [chip('strat', 'all', 'Both strategies'), ...Object.entries(T.names).map(([k, n]) => chip('strat', k, esc(n.replace(' with ADX', '')))), sep]),
       chip('tf', 'all', 'D + W'), chip('tf', 'W', 'Weekly'), chip('tf', 'D', 'Daily'), sep,
       chip('seg', 'all', 'All'), ...segs.map((g) => chip('seg', g, g)),
       `<input type="search" id="tq" placeholder="Search symbol" value="${esc(t.q)}" aria-label="Search">`].join('');
@@ -580,13 +607,14 @@
 
   function drawTrades() {
     const t = state.t, T = t.uni === 'wide' ? S.wide.trades : S.trades, q = t.q.trim().toLowerCase();
-    const keep = (r) => (t.strat === 'all' || r.k === t.strat) && (t.tf === 'all' || r.tf === t.tf)
+    const strat = t.view === 'open' ? 'all' : t.strat;
+    const keep = (r) => (strat === 'all' || r.k === strat) && (t.tf === 'all' || r.tf === t.tf)
       && (t.seg === 'all' || r.seg === t.seg) && (!q || r.s.toLowerCase().includes(q));
     const open = T.open.filter(keep), closed = T.closed.filter(keep);
     // scorecard for what the filters select, one row per strategy and timeframe
     const groups = [];
     for (const k of Object.keys(T.names)) for (const tf of ['W', 'D']) {
-      if ((t.strat !== 'all' && k !== t.strat) || (t.tf !== 'all' && tf !== t.tf)) continue;
+      if ((strat !== 'all' && k !== strat) || (t.tf !== 'all' && tf !== t.tf)) continue;
       const c = closed.filter((r) => r.k === k && r.tf === tf && r.pnl != null).map((r) => r.pnl);
       const o = open.filter((r) => r.k === k && r.tf === tf && r.pnl != null).map((r) => r.pnl);
       const w = c.filter((x) => x > 0), l = c.filter((x) => x <= 0), sum = (a) => a.reduce((x, y) => x + y, 0);
@@ -599,12 +627,13 @@
         + `<td class="num"><b>${al > 0 ? fmt(aw / al) : '–'}</b></td>`
         + `<td class="num" style="border-left:1px solid var(--line)">${F.n ?? '–'}</td><td class="num">${F.win != null ? fmt(F.win, 0) + '%' : '–'}</td><td class="num">${F.avg != null ? pct(F.avg) : '–'}</td><td class="num"><b>${F.pf != null ? fmt(F.pf) : '–'}</b></td></tr>`);
     }
-    $('rule').innerHTML = `<b>Scorecard</b> (${t.uni === 'wide' ? 'wider universe' : 'Nifty 500'}${t.seg === 'all' ? '' : ', ' + esc(t.seg)}). P&amp;L on prices, fills at the next open, before costs; the strategies\' own trades, not your Zerodha fills. <b>PF</b> = profit factor (total gains ÷ total losses). `
+    const score = `<b>Scorecard</b> (${t.uni === 'wide' ? 'wider universe' : 'Nifty 500'}${t.seg === 'all' ? '' : ', ' + esc(t.seg)}). P&amp;L on prices, fills at the next open, before costs; the strategies\' own trades, not your Zerodha fills. <b>PF</b> = profit factor (total gains ÷ total losses). `
       + `<b>Read the last 12 months with care:</b> trend trades that are winning stay open for months, so "closed" in a short window is mostly the losers. <b>PF incl. open</b> counts today's open trades at the latest close. `
       + `<b>Since ${esc(T.full_since || '')}</b> = every closed trade in the full history, comparable to a TradingView backtest${q ? ' (search not applied)' : ''}.`
       + `<div class="box" style="max-height:none;margin-top:8px"><table><thead><tr><th>Strategy</th><th>TF</th><th class="num">Closed 12m</th><th class="num">Win rate</th><th class="num">Avg trade</th><th class="num">Avg win</th><th class="num">Avg loss</th><th class="num">PF</th><th class="num">Open</th><th class="num">Avg open P&amp;L</th><th class="num">PF incl. open</th>`
       + `<th class="num" style="border-left:1px solid var(--line)">Since ${esc(T.full_since || '')}</th><th class="num">Win rate</th><th class="num">Avg trade</th><th class="num">PF</th></tr></thead><tbody>${groups.join('')}</tbody></table></div>`;
-    const fl = [t.strat === 'all' ? '' : T.names[t.strat], t.tf === 'all' ? '' : (t.tf === 'W' ? 'Weekly' : 'Daily'), t.seg === 'all' ? '' : t.seg, q ? `"${t.q.trim()}"` : ''].filter(Boolean);
+    $('rule').innerHTML = score;
+    const fl = [strat === 'all' ? '' : T.names[strat], t.tf === 'all' ? '' : (t.tf === 'W' ? 'Weekly' : 'Daily'), t.seg === 'all' ? '' : t.seg, q ? `"${t.q.trim()}"` : ''].filter(Boolean);
     const sname = (k) => esc(T.names[k].replace(' with ADX', ''));
     const dmy = (d) => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' }) : '';
     const sortBy = (rows) => {
@@ -619,12 +648,46 @@
         const key = th.dataset.k; if (t.sk === key) t.sdir = -t.sdir; else { t.sk = key; t.sdir = key === 'pnl' ? 1 : key === 's' || key === 'k' ? 1 : -1; } drawTrades(); });
     };
     if (t.view === 'open') {
-      const rowsO = sortBy(open);
-      shown = [...new Set(rowsO.map((r) => r.s))].map((s) => [s]);
-      setCount(open.length, T.open.length, 'open trades', fl);
-      table(Array(11).fill(['']), rowsO.map((r) => `<tr>${symCell(r.s)}<td>${sname(r.k)}</td><td>${r.tf}</td><td class="nowrap">${dmy(r.ed)}</td><td class="num">${fmt(r.ep)}</td><td class="num">${fmt(r.close)}</td><td class="num">${pct(r.pnl)}</td>`
-          + `<td class="num">${fmt(r.stop)}${r.how === 'close below' ? '<div class="why">close below</div>' : ''}</td><td class="num">${r.days}</td><td>${r.exiting ? pill('EXIT next open') : '<span class="pill open">open</span>'}</td><td>${esc(r.seg)}</td></tr>`));
-      sortable([['Symbol', 's'], ['Strategy', 'k'], ['TF', 'tf'], ['Entry date', 'ed'], ['Entry', 'ep', 1], ['Close', 'close', 1], ['P&L %', 'pnl', 1], ['Stop', 'stop', 1], ['Days', 'days', 1], ['Status', 'exiting'], ['Segment', 'seg']]);
+      $('mainbox').hidden = true; $('rule').classList.add('wide');
+      const io = t.uni === 'n500' ? ioOpen().filter((r) => !q || r.s.toLowerCase().includes(q)) : null;
+      const avg = (a) => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+      const stat = (label, v) => `<div><span>${label}</span><b>${v}</b></div>`;
+      const pct1 = (v) => v == null ? '' : `<span class="${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '+' : ''}${fmt(v, 1)}%</span>`;
+      const pnls = (rows) => rows.filter((r) => r.pnl != null).map((r) => r.pnl);
+      const inProfit = (a) => a.length ? fmt(a.filter((x) => x > 0).length / a.length * 100, 0) + '%' : '–';
+      const closed12 = (k) => {   // closed trades in the last 12 months, same filters (TF, segment)
+        const c = closed.filter((r) => r.k === k && r.pnl != null).map((r) => r.pnl);
+        return c.length ? `Closed in 12 months: <b>${c.length}</b> trades, <b>${fmt(c.filter((x) => x > 0).length / c.length * 100, 0)}%</b> winners, avg ${pct(avg(c))}.` : 'No trades closed in the last 12 months.';
+      };
+      const col = (title, rows, head, cells, foot) => {
+        const a = pnls(rows), srt = rows.slice().sort((x, y) => (y.pnl ?? -1e9) - (x.pnl ?? -1e9));
+        return `<section class="col"><div class="colhd"><h3>${title} <span class="note">· ${rows.length} open</span></h3>`
+          + `<div class="stats">${stat('Avg P&amp;L', a.length ? pct(avg(a)) : '–')}${stat('In profit', inProfit(a))}${stat('Best', a.length ? pct(Math.max(...a)) : '–')}${stat('Worst', a.length ? pct(Math.min(...a)) : '–')}</div>`
+          + `<div class="why">${foot}</div></div>`
+          + `<div class="colbox"><table><thead><tr>${head.map(([l, n]) => `<th class="${n ? 'num' : ''}">${l}</th>`).join('')}</tr></thead><tbody>`
+          + (srt.length ? srt.map(cells).join('') : `<tr><td class="empty" colspan="${head.length}">No open trades.</td></tr>`) + '</tbody></table></div></section>';
+      };
+      const sym = (r, sub) => `<td class="sym nowrap"><a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSym(r.s))}" target="_blank" rel="noopener">${esc(r.s)}</a>${r.exiting ? ' ' + pill('EXIT') : ''}<div class="why">${sub}</div></td>`;
+      const swingCells = (r) => `<tr>${sym(r, `${dmy(r.ed)} · ${esc(r.seg)}`)}<td>${r.tf}</td><td class="num">${pct1(r.pnl)}</td><td class="num">${fmt(r.stop)}${r.how === 'close below' ? '*' : ''}</td><td class="num">${r.days}</td></tr>`;
+      const swingHead = [['Symbol'], ['TF'], ['P&amp;L', 1], ['Stop', 1], ['Days', 1]];
+      const cols = Object.keys(T.names).sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99))
+        .map((k) => col(sname(k), open.filter((r) => r.k === k), swingHead, swingCells, closed12(k)));
+      if (io) {
+        const st = S.intraday.closed12m, pend = S.intraday.rows.length - ioOpen().length;
+        cols.push(col('Intraday Swing', io, [['Symbol'], ['Side'], ['P&amp;L', 1], ['Stop', 1], ['Target', 1]],
+          (r) => `<tr>${sym(r, `${esc(r.since)} · in ${fmt(r.entry)}`)}<td>${esc(r.side)} <span class="why">${esc(r.kind)}</span></td><td class="num">${pct1(r.pnl)}</td><td class="num">${fmt(r.stop)}</td><td class="num">${r.target == null ? '<span class="why">trail</span>' : fmt(r.target)}</td></tr>`,
+          (st ? `Closed in 12 months: <b>${st.n}</b> trades, <b>${fmt(st.win, 0)}%</b> winners, avg ${pct(st.avg)}, PF ${st.pf != null ? fmt(st.pf) : '–'}.` : 'Closed-trade stats appear after the next update.')
+          + ` 1-hour candles, last ${esc(S.intraday.last_candle)}${pend ? `; ${pend} new ${pend === 1 ? 'order' : 'orders'} for the next open on the Intraday Swing tab` : ''}. Shorts' P&amp;L is the gain on the short. TF and segment filters don't apply.`));
+      }
+      const all = open.concat(io || []), a = pnls(all);
+      shown = [...new Set(all.map((r) => r.s))].map((s) => [s]);
+      setCount(all.length, T.open.length + (t.uni === 'n500' ? ioOpen().length : 0), 'open trades', fl);
+      $('thead').innerHTML = ''; $('tbody').innerHTML = '';
+      $('rule').innerHTML = `<div class="osum"><span>All open trades <b>${all.length}</b></span><span>Average P&amp;L <b>${a.length ? pct(avg(a)) : '–'}</b></span>`
+        + `<span>In profit <b>${inProfit(a)}</b></span><span>Exit at next open <b>${open.filter((r) => r.exiting).length}</b></span></div>`
+        + `<div class="cols3">${cols.join('')}</div>`
+        + `<p class="note" style="margin:8px 0 0">Open P&amp;L is at the latest close against the strategy's entry (the next open after the signal), before costs: the strategies' trades, not your Zerodha fills. "In profit" is the share of open trades above entry. * = exits on a close below that level (the EMA), not a stop order.</p>`
+        + `<details class="sc"><summary>Scorecard by strategy and timeframe</summary><div style="margin-top:8px">${score}</div></details>`;
     } else {
       const rowsC = sortBy(closed);
       shown = [...new Set(rowsC.map((r) => r.s))].map((s) => [s]);
@@ -650,6 +713,7 @@
   }
 
   function render() {
+    $('mainbox').hidden = false; $('rule').classList.remove('wide');
     header(); tiles(); tabs();
     if (state.tab === 'focus') viewFocus();
     else if (state.tab === 'intraday') viewIntraday();
