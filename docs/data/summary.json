@@ -1,22 +1,22 @@
 [
  {
-  "scanned_at": "2026-12-01T05:21:00+05:30",
+  "scanned_at": "2026-12-03T18:31:32+05:30",
   "month": "2026-12",
   "rsi_length": 14,
   "level": 70,
   "adx_level": 25,
   "min_bars": 24,
-  "universe": 2607,
+  "universe": 2608,
   "fetched": 2605,
-  "too_short": 552,
+  "too_short": 541,
   "total_market_size": 752,
   "bse_ok": true,
-  "bse_list_at": "2026-12-01T05:20:47+05:30",
+  "bse_list_at": "2026-12-03T18:31:22+05:30",
   "bse_min_cr": 1000,
   "min_mcap_cr": 1000,
   "small_excluded": 17,
-  "bse_universe": 53,
-  "bse_fetched": 53,
-  "bse_too_short": 8
+  "bse_universe": 56,
+  "bse_fetched": 56,
+  "bse_too_short": 10
  }
 ]
