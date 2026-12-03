@@ -595,8 +595,7 @@
     const sep = '<span class="sep"></span>';
     $('sub').innerHTML = [
       ...(have.n500 && have.wide ? [chip('uni', 'n500', 'Nifty 500'), chip('uni', 'wide', 'Wider universe'), sep] : []),
-      chip('view', 'open', `Open <span class="n">${T.open.length + (t.uni === 'n500' ? ioOpen().length : 0)}</span>`), chip('view', 'closed', `Closed <span class="n">${T.closed.length}</span>`), sep,
-      ...(t.view === 'open' ? [] : [chip('strat', 'all', 'Both strategies'), ...Object.entries(T.names).map(([k, n]) => chip('strat', k, esc(n.replace(' with ADX', '')))), sep]),
+      chip('view', 'open', `Open <span class="n">${T.open.length + (t.uni === 'n500' ? ioOpen().length : 0)}</span>`), chip('view', 'closed', `Closed <span class="n">${T.closed.length + (t.uni === 'n500' && S.intraday && S.intraday.closed ? S.intraday.closed.length : 0)}</span>`), sep,
       chip('tf', 'all', 'D + W'), chip('tf', 'W', 'Weekly'), chip('tf', 'D', 'Daily'), sep,
       chip('seg', 'all', 'All'), ...segs.map((g) => chip('seg', g, g)),
       `<input type="search" id="tq" placeholder="Search symbol" value="${esc(t.q)}" aria-label="Search">`].join('');
@@ -607,7 +606,7 @@
 
   function drawTrades() {
     const t = state.t, T = t.uni === 'wide' ? S.wide.trades : S.trades, q = t.q.trim().toLowerCase();
-    const strat = t.view === 'open' ? 'all' : t.strat;
+    const strat = 'all';            // the columns are the strategies
     const keep = (r) => (strat === 'all' || r.k === strat) && (t.tf === 'all' || r.tf === t.tf)
       && (t.seg === 'all' || r.seg === t.seg) && (!q || r.s.toLowerCase().includes(q));
     const open = T.open.filter(keep), closed = T.closed.filter(keep);
@@ -636,65 +635,92 @@
     const fl = [strat === 'all' ? '' : T.names[strat], t.tf === 'all' ? '' : (t.tf === 'W' ? 'Weekly' : 'Daily'), t.seg === 'all' ? '' : t.seg, q ? `"${t.q.trim()}"` : ''].filter(Boolean);
     const sname = (k) => esc(T.names[k].replace(' with ADX', ''));
     const dmy = (d) => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' }) : '';
-    const sortBy = (rows) => {
-      if (!t.sk) return rows;
-      const v = (r) => r[t.sk];
-      return rows.slice().sort((a, b) => { const x = v(a), y = v(b); if (x == null) return 1; if (y == null) return -1;
-        return typeof x === 'string' ? t.sdir * x.localeCompare(y) : t.sdir * (x - y); });
+    // Open and Closed both show one column per strategy: Trend Breakout, Reversal Patterns, Intraday Swing.
+    // Every column header sorts its own column (click again to reverse).
+    $('mainbox').hidden = true; $('rule').classList.add('wide');
+    $('thead').innerHTML = ''; $('tbody').innerHTML = '';
+    const isOpen = t.view === 'open', V = t.view;
+    const sum = (a) => a.reduce((x, y) => x + y, 0), avg = (a) => a.length ? sum(a) / a.length : null;
+    const pct1 = (v) => v == null ? '' : `<span class="${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '+' : ''}${fmt(v, 1)}%</span>`;
+    const pnls = (rows) => rows.filter((r) => r.pnl != null).map((r) => r.pnl);
+    const share = (a) => a.length ? fmt(a.filter((x) => x > 0).length / a.length * 100, 0) + '%' : '–';
+    const pfOf = (a) => { const w = sum(a.filter((x) => x > 0)), l = -sum(a.filter((x) => x <= 0)); return l > 0 ? fmt(w / l) : '–'; };
+    const stat = (label, v) => `<div><span>${label}</span><b>${v}</b></div>`;
+    const dmyt = (d) => d ? `${dmy(d.slice(0, 10))} ${d.slice(11, 16)}` : '';
+    const sym = (r, sub) => `<td class="sym nowrap"><a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSym(r.s))}" target="_blank" rel="noopener">${esc(r.s)}</a>${r.exiting ? ' ' + pill('EXIT') : ''}<div class="why">${sub}</div></td>`;
+    t.cs ||= {};
+    const DESC = new Set(['pnl', 'days', 'stop', 'target', 'bars', 'ed', 'xd']);
+    const col = (id, title, rows, head, cells, statsHtml, foot) => {
+      const sk = t.cs[`${V}|${id}`] || (isOpen ? { k: 'pnl', d: -1 } : { k: 'xd', d: -1 });
+      const srt = rows.slice().sort((a, b) => { const x = a[sk.k], y = b[sk.k]; if (x == null) return 1; if (y == null) return -1;
+        return typeof x === 'string' ? sk.d * x.localeCompare(y) : sk.d * (x - y); });
+      return `<section class="col"><div class="colhd"><h3>${title} <span class="note">· ${rows.length} ${isOpen ? 'open' : 'closed'}</span></h3>`
+        + `<div class="stats">${statsHtml}</div><div class="why">${foot}</div></div>`
+        + `<div class="colbox"><table><thead><tr>${head.map(([l, k, n]) => `<th class="${n ? 'num' : ''}${k === sk.k ? ' sorted' : ''}" data-c="${id}" data-k="${k}">${l}${k === sk.k ? (sk.d < 0 ? ' ↓' : ' ↑') : ''}</th>`).join('')}</tr></thead><tbody>`
+        + (srt.length ? srt.map(cells).join('') : `<tr><td class="empty" colspan="${head.length}">No ${isOpen ? 'open' : 'closed'} trades.</td></tr>`) + '</tbody></table></div></section>';
     };
-    const sortable = (cols) => {   // [label, key, numeric]: click a header to sort, again to reverse
-      $('thead').innerHTML = '<tr>' + cols.map(([l, key, n]) => `<th class="${n ? 'num' : ''}${key === t.sk ? ' sorted' : ''}" data-k="${key}">${l}${key === t.sk ? (t.sdir < 0 ? ' ↓' : ' ↑') : ''}</th>`).join('') + '</tr>';
-      $('thead').querySelectorAll('th[data-k]').forEach((th) => th.onclick = () => {
-        const key = th.dataset.k; if (t.sk === key) t.sdir = -t.sdir; else { t.sk = key; t.sdir = key === 'pnl' ? 1 : key === 's' || key === 'k' ? 1 : -1; } drawTrades(); });
-    };
-    if (t.view === 'open') {
-      $('mainbox').hidden = true; $('rule').classList.add('wide');
-      const io = t.uni === 'n500' ? ioOpen().filter((r) => !q || r.s.toLowerCase().includes(q)) : null;
-      const avg = (a) => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
-      const stat = (label, v) => `<div><span>${label}</span><b>${v}</b></div>`;
-      const pct1 = (v) => v == null ? '' : `<span class="${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '+' : ''}${fmt(v, 1)}%</span>`;
-      const pnls = (rows) => rows.filter((r) => r.pnl != null).map((r) => r.pnl);
-      const inProfit = (a) => a.length ? fmt(a.filter((x) => x > 0).length / a.length * 100, 0) + '%' : '–';
-      const closed12 = (k) => {   // closed trades in the last 12 months, same filters (TF, segment)
-        const c = closed.filter((r) => r.k === k && r.pnl != null).map((r) => r.pnl);
-        return c.length ? `Closed in 12 months: <b>${c.length}</b> trades, <b>${fmt(c.filter((x) => x > 0).length / c.length * 100, 0)}%</b> winners, avg ${pct(avg(c))}.` : 'No trades closed in the last 12 months.';
-      };
-      const col = (title, rows, head, cells, foot) => {
-        const a = pnls(rows), srt = rows.slice().sort((x, y) => (y.pnl ?? -1e9) - (x.pnl ?? -1e9));
-        return `<section class="col"><div class="colhd"><h3>${title} <span class="note">· ${rows.length} open</span></h3>`
-          + `<div class="stats">${stat('Avg P&amp;L', a.length ? pct(avg(a)) : '–')}${stat('In profit', inProfit(a))}${stat('Best', a.length ? pct(Math.max(...a)) : '–')}${stat('Worst', a.length ? pct(Math.min(...a)) : '–')}</div>`
-          + `<div class="why">${foot}</div></div>`
-          + `<div class="colbox"><table><thead><tr>${head.map(([l, n]) => `<th class="${n ? 'num' : ''}">${l}</th>`).join('')}</tr></thead><tbody>`
-          + (srt.length ? srt.map(cells).join('') : `<tr><td class="empty" colspan="${head.length}">No open trades.</td></tr>`) + '</tbody></table></div></section>';
-      };
-      const sym = (r, sub) => `<td class="sym nowrap"><a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSym(r.s))}" target="_blank" rel="noopener">${esc(r.s)}</a>${r.exiting ? ' ' + pill('EXIT') : ''}<div class="why">${sub}</div></td>`;
-      const swingCells = (r) => `<tr>${sym(r, `${dmy(r.ed)} · ${esc(r.seg)}`)}<td>${r.tf}</td><td class="num">${pct1(r.pnl)}</td><td class="num">${fmt(r.stop)}${r.how === 'close below' ? '*' : ''}</td><td class="num">${r.days}</td></tr>`;
-      const swingHead = [['Symbol'], ['TF'], ['P&amp;L', 1], ['Stop', 1], ['Days', 1]];
-      const cols = Object.keys(T.names).sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99))
-        .map((k) => col(sname(k), open.filter((r) => r.k === k), swingHead, swingCells, closed12(k)));
-      if (io) {
-        const st = S.intraday.closed12m, pend = S.intraday.rows.length - ioOpen().length;
-        cols.push(col('Intraday Swing', io, [['Symbol'], ['Side'], ['P&amp;L', 1], ['Stop', 1], ['Target', 1]],
-          (r) => `<tr>${sym(r, `${esc(r.since)} · in ${fmt(r.entry)}`)}<td>${esc(r.side)} <span class="why">${esc(r.kind)}</span></td><td class="num">${pct1(r.pnl)}</td><td class="num">${fmt(r.stop)}</td><td class="num">${r.target == null ? '<span class="why">trail</span>' : fmt(r.target)}</td></tr>`,
-          (st ? `Closed in 12 months: <b>${st.n}</b> trades, <b>${fmt(st.win, 0)}%</b> winners, avg ${pct(st.avg)}, PF ${st.pf != null ? fmt(st.pf) : '–'}.` : 'Closed-trade stats appear after the next update.')
-          + ` 1-hour candles, last ${esc(S.intraday.last_candle)}${pend ? `; ${pend} new ${pend === 1 ? 'order' : 'orders'} for the next open on the Intraday Swing tab` : ''}. Shorts' P&amp;L is the gain on the short. TF and segment filters don't apply.`));
+    const openStats = (a) => stat('Avg P&amp;L', a.length ? pct(avg(a)) : '–') + stat('In profit', share(a)) + stat('Best', a.length ? pct1(Math.max(...a)) : '–') + stat('Worst', a.length ? pct1(Math.min(...a)) : '–');
+    const closedStats = (a) => stat('Win rate', share(a)) + stat('Avg trade', a.length ? pct(avg(a)) : '–') + stat('Profit factor', pfOf(a)) + stat('Total', a.length ? pct1(sum(a)) : '–');
+    const winLoss = (a) => { const w = a.filter((x) => x > 0), l = a.filter((x) => x <= 0);
+      return a.length ? `Avg win ${w.length ? pct(avg(w)) : '–'} · avg loss ${l.length ? pct(avg(l)) : '–'}.` : ''; };
+    const order = Object.keys(T.names).sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
+    const cols = [];
+    for (const k of order) {
+      const rows = (isOpen ? open : closed).filter((r) => r.k === k), a = pnls(rows);
+      const full = ['W', 'D'].filter((tf) => t.tf === 'all' || t.tf === tf).map((tf) => { const F = (T.full || {})[`${k}|${tf}|${t.seg}`];
+        return F && F.n ? `${tf === 'W' ? 'Weekly' : 'Daily'} <b>${F.n}</b> trades, <b>${fmt(F.win, 0)}%</b> win, PF <b>${F.pf != null ? fmt(F.pf) : '–'}</b>` : ''; }).filter(Boolean).join('; ');
+      if (isOpen) {
+        const c = pnls(closed.filter((r) => r.k === k));
+        cols.push(col(k, sname(k), rows, [['Symbol', 's'], ['TF', 'tf'], ['P&amp;L', 'pnl', 1], ['Stop', 'stop', 1], ['Days', 'days', 1]],
+          (r) => `<tr>${sym(r, `${dmy(r.ed)} · ${esc(r.seg)}`)}<td>${r.tf}</td><td class="num">${pct1(r.pnl)}</td><td class="num">${fmt(r.stop)}${r.how === 'close below' ? '*' : ''}</td><td class="num">${r.days}</td></tr>`,
+          openStats(a), c.length ? `Closed in 12 months: <b>${c.length}</b> trades, <b>${share(c)}</b> winners, avg ${pct(avg(c))}, PF <b>${pfOf(c)}</b>.` : 'No trades closed in the last 12 months.'));
+      } else {
+        cols.push(col(k, sname(k), rows, [['Symbol', 's'], ['TF', 'tf'], ['P&amp;L', 'pnl', 1], ['Exit', 'xd'], ['Days', 'days', 1]],
+          (r) => `<tr>${sym(r, `in ${dmy(r.ed)} · ${esc(r.seg)}`)}<td>${r.tf}</td><td class="num">${pct1(r.pnl)}</td><td class="nowrap">${dmy(r.xd)}<div class="why">${esc(r.why)}</div></td><td class="num">${r.days}</td></tr>`,
+          closedStats(a), `${winLoss(a)}${full ? ` Full history since ${esc(T.full_since || '')}: ${full}.` : ''}`));
       }
-      const all = open.concat(io || []), a = pnls(all);
-      shown = [...new Set(all.map((r) => r.s))].map((s) => [s]);
-      setCount(all.length, T.open.length + (t.uni === 'n500' ? ioOpen().length : 0), 'open trades', fl);
-      $('thead').innerHTML = ''; $('tbody').innerHTML = '';
-      $('rule').innerHTML = `<div class="osum"><span>All open trades <b>${all.length}</b></span><span>Average P&amp;L <b>${a.length ? pct(avg(a)) : '–'}</b></span>`
-        + `<span>In profit <b>${inProfit(a)}</b></span><span>Exit at next open <b>${open.filter((r) => r.exiting).length}</b></span></div>`
-        + `<div class="cols3">${cols.join('')}</div>`
-        + `<p class="note" style="margin:8px 0 0">Open P&amp;L is at the latest close against the strategy's entry (the next open after the signal), before costs: the strategies' trades, not your Zerodha fills. "In profit" is the share of open trades above entry. * = exits on a close below that level (the EMA), not a stop order.</p>`
-        + `<details class="sc"><summary>Scorecard by strategy and timeframe</summary><div style="margin-top:8px">${score}</div></details>`;
-    } else {
-      const rowsC = sortBy(closed);
-      shown = [...new Set(rowsC.map((r) => r.s))].map((s) => [s]);
-      setCount(closed.length, T.closed.length, `trades closed since ${T.since}`, fl);
-      table(Array(11).fill(['']), rowsC.map((r) => `<tr>${symCell(r.s)}<td>${sname(r.k)}</td><td>${r.tf}</td><td class="nowrap">${dmy(r.ed)}</td><td class="num">${fmt(r.ep)}</td><td class="nowrap">${dmy(r.xd)}</td><td class="num">${fmt(r.xp)}</td><td class="num">${pct(r.pnl)}</td><td class="num">${r.days}</td><td class="why">${esc(r.why)}</td><td>${esc(r.seg)}</td></tr>`));
-      sortable([['Symbol', 's'], ['Strategy', 'k'], ['TF', 'tf'], ['Entry date', 'ed'], ['Entry', 'ep', 1], ['Exit date', 'xd'], ['Exit', 'xp', 1], ['P&L %', 'pnl', 1], ['Days', 'days', 1], ['Exit reason', 'why'], ['Segment', 'seg']]);
     }
+    let io = null;
+    if (t.uni === 'n500' && S.intraday) {
+      const D = S.intraday, st = D.closed12m, pend = D.rows.length - ioOpen().length;
+      const qf = (r) => !q || r.s.toLowerCase().includes(q);
+      const note = ` ${D.scanned} liquid F&amp;O stocks, 1-hour candles (last ${esc(D.last_candle)}), at most one position per stock. Shorts' P&amp;L is the gain on the short. TF and segment filters don't apply.`;
+      if (isOpen) {
+        io = ioOpen().filter(qf);
+        cols.push(col('io', 'Intraday Swing', io, [['Symbol', 's'], ['Side', 'side'], ['P&amp;L', 'pnl', 1], ['Stop', 'stop', 1], ['Target', 'target', 1]],
+          (r) => `<tr>${sym(r, `${esc(r.since)} · in ${fmt(r.entry)}`)}<td>${esc(r.side)} <span class="why">${esc(r.kind)}</span></td><td class="num">${pct1(r.pnl)}</td><td class="num">${fmt(r.stop)}</td><td class="num">${r.target == null ? '<span class="why">trail</span>' : fmt(r.target)}</td></tr>`,
+          openStats(pnls(io)),
+          (st ? `Closed in 12 months: <b>${st.n}</b> trades, <b>${fmt(st.win, 0)}%</b> winners, avg ${pct(st.avg)}, PF <b>${st.pf != null ? fmt(st.pf) : '–'}</b>.` : 'Closed-trade stats appear after the next update.')
+          + note + (pend ? ` Plus ${pend} new ${pend === 1 ? 'order' : 'orders'} for the next open (Intraday Swing tab).` : '')));
+      } else {
+        io = (D.closed || []).filter(qf);
+        const a = pnls(io);
+        cols.push(col('io', 'Intraday Swing', io, [['Symbol', 's'], ['Side', 'side'], ['P&amp;L', 'pnl', 1], ['Exit', 'xd'], ['Hrs', 'bars', 1]],
+          (r) => `<tr>${sym(r, `in ${dmyt(r.ed)}`)}<td>${esc(r.side)} <span class="why">${esc(r.kind)}</span></td><td class="num">${pct1(r.pnl)}</td><td class="nowrap">${dmyt(r.xd)}<div class="why">${esc(r.why)}</div></td><td class="num">${r.bars}</td></tr>`,
+          closedStats(a), (D.closed ? winLoss(a) : 'Closed trades appear after the next Intraday Swing update.') + note + ' Hrs = 1-hour candles held.'));
+      }
+    }
+    const base = isOpen ? open : closed, all = base.concat(io || []), a = pnls(all);
+    shown = [...new Set(all.map((r) => r.s))].map((s) => [s]);
+    if (isOpen) {
+      setCount(all.length, T.open.length + (t.uni === 'n500' ? ioOpen().length : 0), 'open trades', fl);
+      $('rule').innerHTML = `<div class="osum"><span>All open trades <b>${all.length}</b></span><span>Average P&amp;L <b>${a.length ? pct(avg(a)) : '–'}</b></span>`
+        + `<span>In profit <b>${share(a)}</b></span><span>Exit at next open <b>${open.filter((r) => r.exiting).length}</b></span></div>`;
+    } else {
+      setCount(all.length, null, `trades closed since ${T.since}`, fl);
+      $('rule').innerHTML = `<div class="osum"><span>Closed since ${esc(T.since)} <b>${all.length}</b></span><span>Win rate <b>${share(a)}</b></span>`
+        + `<span>Average trade <b>${a.length ? pct(avg(a)) : '–'}</b></span><span>Profit factor <b>${pfOf(a)}</b></span></div>`;
+    }
+    $('rule').innerHTML += `<div class="cols3">${cols.join('')}</div>`
+      + `<p class="note" style="margin:8px 0 0">${isOpen ? 'Open P&amp;L is at the latest close against the strategy\'s entry (the next open after the signal). "In profit" = share of open trades above entry. * = exits on a close below that level (the EMA), not a stop order.'
+        : 'Win rate = share of closed trades with a gain. Profit factor = total gains ÷ total losses. Total = the closed trades\' % returns added up. Swing trends that are winning stay open for months, so a 12-month "closed" list leans to the losers: see the full history line and the Open view.'}`
+      + ` Before costs; the strategies' trades, not your Zerodha fills. Click a column header to sort, click again to reverse.</p>`
+      + `<details class="sc"><summary>Scorecard by strategy and timeframe</summary><div style="margin-top:8px">${score}</div></details>`;
+    $('rule').querySelectorAll('.col th[data-c]').forEach((th) => th.onclick = () => {
+      const key = `${V}|${th.dataset.c}`, k = th.dataset.k, cur = t.cs[key] || (isOpen ? { k: 'pnl', d: -1 } : { k: 'xd', d: -1 });
+      t.cs[key] = cur.k === k ? { k, d: -cur.d } : { k, d: DESC.has(k) ? -1 : 1 };
+      drawTrades();
+    });
   }
 
   function viewRsi() {
