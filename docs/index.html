@@ -215,7 +215,7 @@
 
   // The page's own version. When index.html on GitHub has a different one (the page code was updated),
   // the page reloads itself, so an open tab or a cached copy never keeps running old code.
-  const BUILD = '2026-12-03b';
+  const BUILD = '2026-12-03c';
   async function newerPage() {
     const html = await fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').catch(() => '');
     const m = html.match(/const BUILD = '([^']+)'/);
@@ -390,7 +390,7 @@
       if (S.oi) list.push(['oi', 'Nifty OI', 4 + S.oi.calls.length + S.oi.puts.length]);
       if (S.universe) list.push(['n500', 'Nifty 500', S.universe.length]);
       if (S.wide) list.push(['wide', 'Wider universe', S.wide.rows.filter((r) => r.sig === 'BUY').length]);
-      if (S.trades || (S.wide && S.wide.trades)) list.push(['trades', 'Trades', (S.trades ? S.trades.open.length : 0) + (S.wide && S.wide.trades ? S.wide.trades.open.length : 0) + ioOpen().length]);
+      if (S.trades || (S.wide && S.wide.trades)) list.push(['trades', 'Trades', `${S.trades ? S.trades.open.length + ioOpen().length : S.wide.trades.open.length} open`]);   // same number as the Open view (Nifty 500 + Intraday)
     }
     list.push(['rsi', 'RSI > 70', RSI.filter((r) => r.exchange === 'NSE').length]);
     if (!list.some(([k]) => k === state.tab)) state.tab = list[0][0];
