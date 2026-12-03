@@ -215,7 +215,7 @@
 
   // The page's own version. When index.html on GitHub has a different one (the page code was updated),
   // the page reloads itself, so an open tab or a cached copy never keeps running old code.
-  const BUILD = '2026-12-03d';
+  const BUILD = '2026-12-03e';
   async function newerPage() {
     const html = await fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').catch(() => '');
     const m = html.match(/const BUILD = '([^']+)'/);
@@ -676,7 +676,7 @@
     const pfOf = (a) => { const w = sum(a.filter((x) => x > 0)), l = -sum(a.filter((x) => x <= 0)); return l > 0 ? fmt(w / l) : '–'; };
     const stat = (label, v) => `<div><span>${label}</span><b>${v}</b></div>`;
     const dmyt = (d) => d ? `${dmy(d.slice(0, 10))} ${d.slice(11, 16)}` : '';
-    const sym = (r, sub) => `<td class="sym nowrap"><a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSym(r.s))}" target="_blank" rel="noopener">${esc(r.s)}</a>${r.exiting ? ' ' + pill('EXIT') : ''}<div class="why">${sub}</div></td>`;
+    const sym = (r, sub) => `<td class="sym nowrap"><a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSym(r.s))}" target="_blank" rel="noopener">${esc(r.s)}</a>${r.exiting ? ` <span title="The latest candle closed below the exit level, so the strategy sells at the next candle's open. Until then the trade is still open.">${pill('SELL next open')}</span>` : ''}<div class="why">${sub}</div></td>`;
     t.cs ||= {};
     const DESC = new Set(['pnl', 'days', 'stop', 'target', 'bars', 'ed', 'xd']);
     const col = (id, title, rows, head, cells, statsHtml, foot, list) => {
@@ -745,7 +745,7 @@
         + `<span>Average trade <b>${a.length ? pct(avg(a)) : '–'}</b></span><span>Profit factor <b>${pfOf(a)}</b></span></div>`;
     }
     $('rule').innerHTML += `<div class="cols3">${cols.join('')}</div>`
-      + `<p class="note" style="margin:8px 0 0">${isOpen ? 'Open P&amp;L is at the latest close against the strategy\'s entry (the next open after the signal). "In profit" = share of open trades above entry. * = exits on a close below that level (the EMA), not a stop order.'
+      + `<p class="note" style="margin:8px 0 0">${isOpen ? 'Open P&amp;L is at the latest close against the strategy\'s entry (the next open after the signal). "In profit" = share of open trades above entry. <b>SELL next open</b> = the latest candle triggered the exit (e.g. a close below the EMA), so the trade closes at the next candle's open; it moves to Closed after that. * = exits on a close below that level (the EMA), not a stop order.'
         : 'The numbers on top cover every trade closed in the last 12 months; the lists below show the last 3 months. Win rate = share of closed trades with a gain. Profit factor = total gains ÷ total losses. Total = the closed trades\' % returns added up. Swing trends that are winning stay open for months, so a 12-month "closed" list leans to the losers: see the full history line and the Open view.'}`
       + ` Before costs; the strategies' trades, not your Zerodha fills. Click a column header to sort, click again to reverse.</p>`
       + `<details class="sc"><summary>Scorecard by strategy and timeframe</summary><div style="margin-top:8px">${score}</div></details>`;
