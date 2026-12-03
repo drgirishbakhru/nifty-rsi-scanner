@@ -213,7 +213,24 @@
   }
   const get = (u) => fetch(u + '?t=' + Date.now()).then((r) => r.ok ? r.json() : null).catch(() => null);
 
+  // The page's own version. When index.html on GitHub has a different one (the page code was updated),
+  // the page reloads itself, so an open tab or a cached copy never keeps running old code.
+  const BUILD = '2026-12-03b';
+  async function newerPage() {
+    const html = await fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').catch(() => '');
+    const m = html.match(/const BUILD = '([^']+)'/);
+    return !!(m && m[1] !== BUILD);
+  }
+  function reloadFresh() {   // a new address skips the browser's cached copy; the marker stops a reload loop
+    try { if (sessionStorage.getItem('reloaded-for') === String(Date.now()).slice(0, 7)) return false;
+          sessionStorage.setItem('reloaded-for', String(Date.now()).slice(0, 7)); } catch {}
+    location.replace(location.pathname + '?v=' + Date.now());
+    return true;
+  }
+
   async function start() {
+    if (new URLSearchParams(location.search).get('v')) history.replaceState(null, '', location.pathname);
+    else if (await newerPage() && reloadFresh()) return;
     const [enc, rows, sum] = await Promise.all([get('data/signals.enc.json'), get('data/rows.json'), get('data/summary.json')]);
     RSI = rows || []; RSI_SUM = sum && sum[0];
     if (!enc) { render(); $('take').textContent = 'No strategy signals published yet.'; return; }
@@ -312,7 +329,10 @@
       const old = ENC && ENC.ct;
       for (let i = 0; i < 30; i++) {           // GitHub Pages takes about a minute
         const enc = await get('data/signals.enc.json');
-        if (enc && enc.ct !== old) { ENC = enc; S = await decrypt(enc, PW); render(); break; }
+        if (enc && enc.ct !== old) {
+          if (await newerPage() && reloadFresh()) return;   // the page code changed too: load it fresh
+          ENC = enc; S = await decrypt(enc, PW); render(); break;
+        }
         await sleep(8000);
       }
       say(`Updated at ${timeIST(new Date())}. ${await loginNote()}`);
