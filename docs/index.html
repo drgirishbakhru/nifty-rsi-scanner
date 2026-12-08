@@ -221,7 +221,7 @@
 
   // The page's own version. When index.html on GitHub has a different one (the page code was updated),
   // the page reloads itself, so an open tab or a cached copy never keeps running old code.
-  const BUILD = '2026-12-09a';
+  const BUILD = '2026-12-09b';
   async function newerPage() {
     const html = await fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').catch(() => '');
     const m = html.match(/const BUILD = '([^']+)'/);
@@ -425,11 +425,11 @@
 
   function viewFocus() {
     $('sub').innerHTML = '';
-    $('rule').innerHTML = '<b>Focus</b> = a BUY from any strategy (daily or weekly) where <b>weekly RSI or monthly RSI is above 70</b> (current week and month counted at the latest close). <b>Why</b> shows the RSI values and flags a <b>fresh cross</b>. Trend Breakout already needs monthly RSI above 70, so nearly all its BUYs are focus.';
+    $('rule').innerHTML = '<b>Focus</b> = a BUY from any strategy (daily or weekly) where <b>daily RSI and weekly RSI are both above 70</b> (current week counted at the latest close). <b>Why</b> shows the RSI values and flags a <b>fresh cross</b>. Chosen by backtest: these BUYs did better than the rest in both strategies.';
     shown = S.focus.map((r) => [r.s]);
     setCount(S.focus.length, null, S.focus.length === 1 ? 'focus signal' : 'focus signals');
-    table([['Symbol'], ['Strategy'], ['Timeframe'], ['SL', 1], ['Risk %', 1], ['Close', 1], ['RSI M', 1], ['RSI W', 1], ['Why']],
-      S.focus.map((r) => `<tr class="focus">${symCell(r.s)}<td>${esc(r.strat)}</td><td>${esc(r.tf)}</td><td class="num">${fmt(r.sl)}</td><td class="num">${fmt(r.risk)}</td><td class="num">${fmt(r.close)}</td><td class="num">${rsiCell(r.rm)}</td><td class="num">${rsiCell(r.rw)}</td><td class="why">${esc(r.why)}</td></tr>`));
+    table([['Symbol'], ['Strategy'], ['Timeframe'], ['SL', 1], ['Risk %', 1], ['Close', 1], ['RSI D', 1], ['RSI W', 1], ['RSI M', 1], ['Why']],
+      S.focus.map((r) => `<tr class="focus">${symCell(r.s)}<td>${esc(r.strat)}</td><td>${esc(r.tf)}</td><td class="num">${fmt(r.sl)}</td><td class="num">${fmt(r.risk)}</td><td class="num">${fmt(r.close)}</td><td class="num">${r.rd == null ? '' : rsiCell(r.rd)}</td><td class="num">${rsiCell(r.rw)}</td><td class="num">${rsiCell(r.rm)}</td><td class="why">${esc(r.why)}</td></tr>`));
   }
 
   function viewStrategy(k) {
