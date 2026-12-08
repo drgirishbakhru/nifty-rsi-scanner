@@ -221,7 +221,7 @@
 
   // The page's own version. When index.html on GitHub has a different one (the page code was updated),
   // the page reloads itself, so an open tab or a cached copy never keeps running old code.
-  const BUILD = '2026-12-08a';
+  const BUILD = '2026-12-08b';
   async function newerPage() {
     const html = await fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').catch(() => '');
     const m = html.match(/const BUILD = '([^']+)'/);
@@ -783,7 +783,7 @@
   function xTag(x, tf) {   // "D ↑ 2.1×" — bold when the volume is at least vol_min x average
     if (!x) return '';
     const up = x.dir === 'up';
-    return `<span class="${up ? 'up' : 'down'}" title="${up ? 'Crossed above' : 'Crossed below'} EMA200 ${when(x, tf)} (${x.date}); volume ${x.vol ?? '–'}× its ${keyInfo().vol_avg}-candle average">`
+    return `<span class="${up ? 'up' : 'down'}" title="${up ? 'Crossed above' : 'Crossed below'} the 200-day EMA on the ${tf === 'W' ? 'weekly' : 'daily'} close ${when(x, tf)} (${tf === 'W' ? 'week of ' : ''}${x.date}); volume ${x.vol ?? '–'}× its ${keyInfo().vol_avg}-candle average">`
       + `${volOk(x) ? '<b>' : ''}${tf} ${up ? '↑' : '↓'} ${x.vol != null ? fmt(x.vol, 1) + '×' : ''}${volOk(x) ? '</b>' : ''}</span>`;
   }
   const uniChips = (o) => (S && S.wide && S.wide.key && S.key) ? [['all', 'All stocks'], ['n500', 'Nifty 500'], ['wide', 'Wider universe']].map(([v, l]) =>
@@ -804,7 +804,7 @@
     $('kq').oninput = (e) => { o.q = e.target.value; viewRsiKey(); $('kq').focus(); $('kq').setSelectionRange(o.q.length, o.q.length); };
     $('rule').innerHTML = `Stocks with <b>weekly or monthly RSI(14) above ${L}</b> (current week and month counted at the latest close). `
       + `<b>Fresh weekly cross</b> = weekly RSI crossed above ${L} this week (last week closed at or below ${L}). `
-      + `<b>EMA 200 cross</b> = a daily close (last ${K.window.D} days) or weekly close (last ${K.window.W} weeks) on the other side of EMA200; `
+      + `<b>EMA 200 cross</b> = a daily close (last ${K.window.D} days) or weekly close (last ${K.window.W} weeks) on the other side of the <b>200-day EMA</b> (same line for both); `
       + `<b>bold</b> = with volume, at least ${K.vol_min}× the ${K.vol_avg}-candle average. A weekly candle still forming has only part of its volume.`;
     const sig = sigMap();
     let rows = base.filter(shows[o.show][1]);
@@ -845,7 +845,7 @@
     $('sub').querySelectorAll('[data-o]').forEach((b) => b.onclick = () => { o[b.dataset.o] = b.dataset.v; render(); });
     $('sub').querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { o.vol = !o.vol; render(); });
     $('eq').oninput = (e) => { o.q = e.target.value; viewEma(); $('eq').focus(); $('eq').setSelectionRange(o.q.length, o.q.length); };
-    $('rule').innerHTML = `Stocks whose <b>close crossed EMA200</b>: on daily candles in the last ${K.window.D} days, or on weekly candles in the last ${K.window.W} weeks (this week counted at the latest close). `
+    $('rule').innerHTML = `Stocks whose <b>close crossed the 200-day EMA</b> (the same daily EMA200 line on both timeframes): a <b>daily</b> close in the last ${K.window.D} days, or a <b>weekly</b> close in the last ${K.window.W} weeks (the week's close against the 200-day EMA that day; this week counted at the latest close). `
       + `<b>Volume ×</b> = the crossing candle's volume ÷ the average of the ${K.vol_avg} candles before it; "with volume" = at least ${K.vol_min}×. `
       + `A weekly candle still forming has only part of its volume, so weekly ratios read low until Friday. "Back across now" under Cross = the latest close is already back on the other side of EMA200. Click a header to sort.`;
     let rows = all.filter((r) => (o.dir === 'all' || r.dir === o.dir) && (o.tf === 'all' || r.tf === o.tf) && (!o.vol || volOk(r.x))
@@ -856,11 +856,11 @@
     const up = rows.filter((r) => r.dir === 'up').length;
     setCount(rows.length, all.length, `EMA 200 crosses (${up} up · ${rows.length - up} down)`);
     const sig = sigMap();
-    const cols = [['Symbol', 's'], ['TF', 'tf'], ['Cross', 'dir'], ['When', 'ago'], ['Close', 'close', 1], ['EMA 200', 'ema', 1], ['% from EMA', 'dist', 1], ['Volume ×', 'vol', 1], ['RSI W', 'rw', 1], ['RSI M', 'rm', 1], ['Strategy signal'], ['Segment', 'seg']];
+    const cols = [['Symbol', 's'], ['TF', 'tf'], ['Cross', 'dir'], ['When', 'ago'], ['Close', 'close', 1], ['200-day EMA', 'ema', 1], ['% from EMA', 'dist', 1], ['Volume ×', 'vol', 1], ['RSI W', 'rw', 1], ['RSI M', 'rm', 1], ['Strategy signal'], ['Segment', 'seg']];
     $('thead').innerHTML = '<tr>' + cols.map(([l, k, n]) => `<th class="${n ? 'num' : ''}${k === o.sk ? ' sorted' : ''}"${k ? ` data-k="${k}"` : ''}>${l}${k === o.sk ? (o.sd < 0 ? ' ↓' : ' ↑') : ''}</th>`).join('') + '</tr>';
     $('thead').querySelectorAll('th[data-k]').forEach((th) => th.onclick = () => { const k = th.dataset.k; if (o.sk === k) o.sd = -o.sd; else { o.sk = k; o.sd = ['s', 'tf', 'dir', 'ago', 'seg'].includes(k) ? 1 : -1; } viewEma(); });
     $('tbody').innerHTML = rows.length ? rows.map((r) => `<tr>${symCell(r.s)}<td>${r.tf}</td><td>${r.dir === 'up' ? '<span class="pill buy">↑ up</span>' : '<span class="pill sell">↓ down</span>'}${r.x.still ? '' : '<div class="why">back across now</div>'}</td>`
-      + `<td class="nowrap">${when(r.x, r.tf)}<div class="why">${dmy(r.x.date)}</div></td><td class="num">${fmt(r.close)}</td><td class="num">${fmt(r.x.ema)}</td><td class="num">${pct(r.x.dist)}</td>`
+      + `<td class="nowrap">${when(r.x, r.tf)}<div class="why">${r.tf === 'W' ? 'week of ' : ''}${dmy(r.x.date)}</div></td><td class="num">${fmt(r.close)}</td><td class="num">${fmt(r.x.ema)}</td><td class="num">${pct(r.x.dist)}</td>`
       + `<td class="num">${volOk(r.x) ? '<b>' : ''}${r.vol != null ? fmt(r.vol, 1) + '×' : '–'}${volOk(r.x) ? '</b>' : ''}</td><td class="num">${rsiCell(r.rw)}</td><td class="num">${rsiCell(r.rm)}</td>`
       + `<td class="why">${esc((sig[r.s] || []).join(' · '))}</td><td class="why">${segTag(r)}</td></tr>`).join('')
       : `<tr><td class="empty" colspan="${cols.length}">No EMA 200 crosses with these filters.</td></tr>`;
