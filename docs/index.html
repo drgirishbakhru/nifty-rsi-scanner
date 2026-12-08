@@ -221,7 +221,7 @@
 
   // The page's own version. When index.html on GitHub has a different one (the page code was updated),
   // the page reloads itself, so an open tab or a cached copy never keeps running old code.
-  const BUILD = '2026-12-08c';
+  const BUILD = '2026-12-08d';
   async function newerPage() {
     const html = await fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').catch(() => '');
     const m = html.match(/const BUILD = '([^']+)'/);
@@ -425,9 +425,10 @@
 
   function viewFocus() {
     $('sub').innerHTML = '';
-    $('rule').innerHTML = '<b>Focus</b> = a BUY from any strategy (daily or weekly) with at least one momentum reason: <b>weekly RSI freshly crossed above 70</b>, '
-      + '<b>monthly RSI freshly crossed above 70</b>, <b>monthly and weekly RSI both above 70</b>, a <b>strong weekly trend</b> (weekly ADX(14) above 25 with DI+ above 25 and above DI−), '
-      + 'or a <b>close above the 200-day EMA with volume</b> (crossed on a daily close in the last 5 days or a weekly close in the last 2 weeks, volume at least 1.5× average). <b>Why</b> lists every reason that applies.';
+    $('rule').innerHTML = '<b>Focus</b> = a BUY from any strategy (daily or weekly) with <b>at least 2 of these 3 reasons</b>: '
+      + '<b>1. RSI</b> (weekly RSI freshly crossed above 70, monthly RSI freshly crossed above 70, or both above 70); '
+      + '<b>2. strong weekly trend</b> (weekly ADX(14) above 25, DI+ above 25 and above DI−); '
+      + '<b>3. 200-day EMA break with volume</b> (close crossed above the 200-day EMA on a daily close in the last 5 days or a weekly close in the last 2 weeks, volume at least 1.5× average, still above it). <b>Why</b> lists the reasons.';
     shown = S.focus.map((r) => [r.s]);
     setCount(S.focus.length, null, S.focus.length === 1 ? 'focus signal' : 'focus signals');
     table([['Symbol'], ['Strategy'], ['Timeframe'], ['SL', 1], ['Risk %', 1], ['Close', 1], ['RSI M', 1], ['RSI W', 1], ['Why']],
