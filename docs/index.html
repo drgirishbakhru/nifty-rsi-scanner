@@ -105,6 +105,10 @@
   .btn:disabled { opacity: .5; cursor: default; }
   .upd .note a { color: var(--accent); }
   .rule.wide { max-width: none; }
+  tr.grp-row th { position: static; border-bottom: 0; padding-bottom: 0; }
+  th.grp { text-align: center; color: var(--accent); font-weight: 600; letter-spacing: .02em; border-bottom: 2px solid var(--accent); background: var(--accent-soft); }
+  th.key, td.key { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
+  tr.focus td.key { background: var(--focus); }
   .osum { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: baseline; color: var(--muted); font-size: .84rem; }
   .osum b { color: var(--fg); font: 500 1.05rem var(--mono); font-variant-numeric: tabular-nums; }
   .cols3 { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); margin-top: 10px; }
@@ -187,7 +191,7 @@
                   del(k) { try { localStorage.removeItem(k); } catch {} } };
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const fmt = (v, d = 2) => v == null || v === '' ? '' : Number(v).toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d });
-  const pct = (v) => v == null ? '' : `<span class="${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '+' : ''}${fmt(v)}%</span>`;
+  const pct = (v) => { if (v == null) return ''; v = Math.abs(v) < 0.005 ? 0 : v; return `<span class="${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '+' : ''}${fmt(v)}%</span>`; };
   const rsiCell = (v) => v == null ? '' : `<span class="${v > 70 ? 'hi' : ''}">${fmt(v, 1)}</span>`;
   const tvSym = (s, ex = 'NSE') => `${ex}:${s.replace(/&/g, '_').replace(/-/g, '_')}`;
   const symCell = (s, ex) => `<td class="sym"><a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSym(s, ex))}" target="_blank" rel="noopener">${esc(s)}</a></td>`;
@@ -199,7 +203,9 @@
   const state = { tab: 'focus', tf: 'W', rsiFilter: 'all', u: { seg: 'all', rsi: false, adx: false, q: '', k: 'mcap', dir: -1 },
                   w: { view: 'stocks', seg: 'Micro', tf: 'all', q: '' },
                   t: { uni: 'all', view: 'open', strat: 'all', tf: 'all', seg: 'all', q: '', sk: '', sdir: 1 },
-                  wu: { seg: 'Micro', rsi: false, adx: false, q: '', k: 'mcap', dir: -1 } };
+                  wu: { seg: 'Micro', rsi: false, adx: false, q: '', k: 'mcap', dir: -1 },
+                  k: { uni: 'all', show: 'wfresh', mAlso: false, ema: false, q: '' },
+                  e: { uni: 'all', dir: 'all', tf: 'all', vol: true, seg: 'all', q: '', sk: 'vol', sd: -1 } };
   let shown = [];          // [symbol, exchange] for the copy button
 
   // ---- data ----
@@ -215,7 +221,7 @@
 
   // The page's own version. When index.html on GitHub has a different one (the page code was updated),
   // the page reloads itself, so an open tab or a cached copy never keeps running old code.
-  const BUILD = '2026-12-03e';
+  const BUILD = '2026-12-08a';
   async function newerPage() {
     const html = await fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').catch(() => '');
     const m = html.match(/const BUILD = '([^']+)'/);
@@ -392,7 +398,10 @@
       if (S.wide) list.push(['wide', 'Wider universe', S.wide.rows.filter((r) => r.sig === 'BUY').length]);
       if (S.trades || (S.wide && S.wide.trades)) list.push(['trades', 'Trades', `${tradesFor('all').open.length + ioOpen().length} open`]);   // same number as the Open view
     }
-    list.push(['rsi', 'RSI > 70', RSI.filter((r) => r.exchange === 'NSE').length]);
+    if (S && keyRows('all').length) {
+      list.push(['ema', 'EMA 200', emaRows('all').filter((r) => volOk(r.x)).length]);
+      list.push(['rsi', 'RSI > 70', `${keyRows('all').filter((r) => r.wf).length} fresh W`]);
+    } else list.push(['rsi', 'RSI > 70', RSI.filter((r) => r.exchange === 'NSE').length]);
     if (!list.some(([k]) => k === state.tab)) state.tab = list[0][0];
     $('tabs').innerHTML = list.map(([k, l, n]) => `<button class="chip" role="tab" data-k="${k}" aria-pressed="${k === state.tab}">${esc(l)}<span class="n">${n}</span></button>`).join('');
     $('tabs').querySelectorAll('.chip').forEach((b) => b.onclick = () => { state.tab = b.dataset.k; render(); });
@@ -756,7 +765,110 @@
     });
   }
 
+  // ---- Key parameters: weekly/monthly RSI > 70 and EMA200 crosses (S.key, S.wide.key; built by publish.py) ----
+  function keyRows(uni) {
+    const N = (S && S.key && S.key.rows) || [], W = (S && S.wide && S.wide.key && S.wide.key.rows) || [];
+    const tagged = W.map((r) => ({ ...r, w: 1 }));
+    return uni === 'n500' ? N : uni === 'wide' ? tagged : N.concat(tagged);
+  }
+  const keyInfo = () => (S && (S.key || (S.wide && S.wide.key))) || { vol_min: 1.5, ema: 200, level: 70, window: { D: 5, W: 2 }, vol_avg: 20 };
+  function sigMap() {   // symbol -> strategy signals today, Nifty 500 and wider universe
+    const sig = {};
+    if (S) for (const [, v] of STRATS()) for (const tf of ['D', 'W']) for (const r of v[tf]) (sig[r.s] ||= []).push(`${v.name.split(' ')[0]} ${r.sig} (${tf})`);
+    if (S && S.wide) for (const r of S.wide.rows) (sig[r.s] ||= []).push(`${r.strat.split(' ')[0]} ${r.sig} (${r.tf})`);
+    return sig;
+  }
+  const when = (x, tf) => x.ago === 0 ? (tf === 'W' ? 'this week' : 'latest candle') : `${x.ago} ${tf === 'W' ? 'week' : 'day'}${x.ago > 1 ? 's' : ''} ago`;
+  const volOk = (x) => x && x.vol != null && x.vol >= keyInfo().vol_min;
+  function xTag(x, tf) {   // "D ↑ 2.1×" — bold when the volume is at least vol_min x average
+    if (!x) return '';
+    const up = x.dir === 'up';
+    return `<span class="${up ? 'up' : 'down'}" title="${up ? 'Crossed above' : 'Crossed below'} EMA200 ${when(x, tf)} (${x.date}); volume ${x.vol ?? '–'}× its ${keyInfo().vol_avg}-candle average">`
+      + `${volOk(x) ? '<b>' : ''}${tf} ${up ? '↑' : '↓'} ${x.vol != null ? fmt(x.vol, 1) + '×' : ''}${volOk(x) ? '</b>' : ''}</span>`;
+  }
+  const uniChips = (o) => (S && S.wide && S.wide.key && S.key) ? [['all', 'All stocks'], ['n500', 'Nifty 500'], ['wide', 'Wider universe']].map(([v, l]) =>
+    `<button class="chip small" data-o="uni" data-v="${v}" aria-pressed="${o.uni === v}">${l}</button>`).join('') + '<span class="sep"></span>' : '';
+  const segTag = (r) => `${esc(r.seg)}${r.w ? ' · <b>wider</b>' : ''}`;
+
+  function viewRsiKey() {
+    const o = state.k, K = keyInfo(), L = K.level, q = o.q.trim().toLowerCase();
+    const base = keyRows(o.uni).filter((r) => (r.rw || 0) > L || (r.rm || 0) > L);
+    const shows = { wfresh: ['Fresh weekly cross', (r) => r.wf], w70: ['Weekly > 70', (r) => (r.rw || 0) > L], m70: ['Monthly > 70', (r) => (r.rm || 0) > L], all: ['Weekly or monthly > 70', () => true] };
+    const chip = (key, v, l) => `<button class="chip small" data-o="${key}" data-v="${v}" aria-pressed="${o[key] === v}">${l}</button>`;
+    const tog = (key, l) => `<button class="chip small" data-t="${key}" aria-pressed="${!!o[key]}">${l}</button>`;
+    $('sub').innerHTML = uniChips(o) + Object.entries(shows).map(([v, [l, f]]) => chip('show', v, `${l} <span class="n">${base.filter(f).length}</span>`)).join('')
+      + '<span class="sep"></span>' + tog('mAlso', 'Monthly also > 70') + tog('ema', 'EMA 200 cross with volume')
+      + `<input type="search" id="kq" placeholder="Search symbol" value="${esc(o.q)}" aria-label="Search">`;
+    $('sub').querySelectorAll('[data-o]').forEach((b) => b.onclick = () => { o[b.dataset.o] = b.dataset.v; render(); });
+    $('sub').querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { o[b.dataset.t] = !o[b.dataset.t]; render(); });
+    $('kq').oninput = (e) => { o.q = e.target.value; viewRsiKey(); $('kq').focus(); $('kq').setSelectionRange(o.q.length, o.q.length); };
+    $('rule').innerHTML = `Stocks with <b>weekly or monthly RSI(14) above ${L}</b> (current week and month counted at the latest close). `
+      + `<b>Fresh weekly cross</b> = weekly RSI crossed above ${L} this week (last week closed at or below ${L}). `
+      + `<b>EMA 200 cross</b> = a daily close (last ${K.window.D} days) or weekly close (last ${K.window.W} weeks) on the other side of EMA200; `
+      + `<b>bold</b> = with volume, at least ${K.vol_min}× the ${K.vol_avg}-candle average. A weekly candle still forming has only part of its volume.`;
+    const sig = sigMap();
+    let rows = base.filter(shows[o.show][1]);
+    if (o.mAlso) rows = rows.filter((r) => (r.rm || 0) > L);
+    if (o.ema) rows = rows.filter((r) => volOk(r.xd) || volOk(r.xw));
+    if (q) rows = rows.filter((r) => r.s.toLowerCase().includes(q));
+    rows.sort((a, b) => (b.wf - a.wf) || ((b.rw || 0) - (a.rw || 0)));
+    shown = rows.map((r) => [r.s]);
+    setCount(rows.length, base.length, `stocks with weekly or monthly RSI > ${L}`, [shows[o.show][0], o.mAlso ? 'Monthly also > 70' : '', o.ema ? 'EMA 200 cross with volume' : '', q ? `"${o.q.trim()}"` : ''].filter(Boolean));
+    const tick = '<span class="tick">✓</span>';
+    $('thead').innerHTML = `<tr class="grp-row"><th colspan="5"></th><th colspan="3" class="grp">Key parameters</th><th colspan="2"></th></tr>`
+      + '<tr><th>Symbol</th><th class="num">Close</th><th class="num">Weekly RSI</th><th class="num">Prev week</th><th class="num">Monthly RSI</th>'
+      + '<th class="key">Fresh weekly cross</th><th class="key">Monthly also &gt; 70</th><th class="key">EMA 200 cross</th><th>Strategy signal</th><th>Segment</th></tr>';
+    $('tbody').innerHTML = rows.length ? rows.map((r) => `<tr class="${r.wf ? 'focus' : ''}">${symCell(r.s)}<td class="num">${fmt(r.close)}</td><td class="num">${rsiCell(r.rw)}</td><td class="num">${fmt(r.rwp, 1)}</td><td class="num">${rsiCell(r.rm)}</td>`
+      + `<td class="key">${r.wf ? tick + ' fresh' : ''}</td><td class="key">${(r.rm || 0) > L ? tick + (r.mf ? ' <span class="pill buy">fresh</span>' : '') : ''}</td>`
+      + `<td class="key nowrap">${[xTag(r.xd, 'D'), xTag(r.xw, 'W')].filter(Boolean).join(' · ')}</td><td class="why">${esc((sig[r.s] || []).join(' · '))}</td><td class="why">${segTag(r)}</td></tr>`).join('')
+      : '<tr><td class="empty" colspan="10">Nothing here today.</td></tr>';
+  }
+
+  function emaRows(uni) {
+    const out = [];
+    for (const r of keyRows(uni)) for (const tf of ['D', 'W']) { const x = r['x' + tf.toLowerCase()]; if (x) out.push({ ...r, tf, x, vol: x.vol, ago: x.ago, dist: x.dir === 'up' ? x.dist : x.dist, dir: x.dir }); }
+    return out;
+  }
+
+  function viewEma() {
+    const o = state.e, K = keyInfo(), q = o.q.trim().toLowerCase();
+    const all = emaRows(o.uni);
+    const chip = (key, v, l) => `<button class="chip small" data-o="${key}" data-v="${v}" aria-pressed="${o[key] === v}">${l}</button>`;
+    const segs = o.uni === 'n500' ? ['Large', 'Mid', 'Small'] : ['Large', 'Mid', 'Small', 'Micro'];
+    if (o.seg !== 'all' && !segs.includes(o.seg)) o.seg = 'all';
+    const sep = '<span class="sep"></span>';
+    $('sub').innerHTML = uniChips(o) + chip('dir', 'all', 'Up + down') + chip('dir', 'up', '↑ Breaking up') + chip('dir', 'down', '↓ Breaking down') + sep
+      + chip('tf', 'all', 'D + W') + chip('tf', 'D', 'Daily') + chip('tf', 'W', 'Weekly') + sep
+      + `<button class="chip small" data-t="vol" aria-pressed="${o.vol}">With volume ≥ ${K.vol_min}×</button>` + sep
+      + chip('seg', 'all', 'All') + segs.map((g) => chip('seg', g, g)).join('')
+      + `<input type="search" id="eq" placeholder="Search symbol" value="${esc(o.q)}" aria-label="Search">`;
+    $('sub').querySelectorAll('[data-o]').forEach((b) => b.onclick = () => { o[b.dataset.o] = b.dataset.v; render(); });
+    $('sub').querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { o.vol = !o.vol; render(); });
+    $('eq').oninput = (e) => { o.q = e.target.value; viewEma(); $('eq').focus(); $('eq').setSelectionRange(o.q.length, o.q.length); };
+    $('rule').innerHTML = `Stocks whose <b>close crossed EMA200</b>: on daily candles in the last ${K.window.D} days, or on weekly candles in the last ${K.window.W} weeks (this week counted at the latest close). `
+      + `<b>Volume ×</b> = the crossing candle's volume ÷ the average of the ${K.vol_avg} candles before it; "with volume" = at least ${K.vol_min}×. `
+      + `A weekly candle still forming has only part of its volume, so weekly ratios read low until Friday. "Back across now" under Cross = the latest close is already back on the other side of EMA200. Click a header to sort.`;
+    let rows = all.filter((r) => (o.dir === 'all' || r.dir === o.dir) && (o.tf === 'all' || r.tf === o.tf) && (!o.vol || volOk(r.x))
+      && (o.seg === 'all' || r.seg === o.seg) && (!q || r.s.toLowerCase().includes(q)));
+    const v = (r) => ({ s: r.s, tf: r.tf, dir: r.dir, ago: r.ago, close: r.close, ema: r.x.ema, dist: r.x.dist, vol: r.vol, rw: r.rw, rm: r.rm, seg: r.seg }[o.sk]);
+    rows.sort((a, b) => { const x = v(a), y = v(b); if (x == null) return 1; if (y == null) return -1; return typeof x === 'string' ? o.sd * x.localeCompare(y) : o.sd * (x - y); });
+    shown = [...new Set(rows.map((r) => r.s))].map((s) => [s]);
+    const up = rows.filter((r) => r.dir === 'up').length;
+    setCount(rows.length, all.length, `EMA 200 crosses (${up} up · ${rows.length - up} down)`);
+    const sig = sigMap();
+    const cols = [['Symbol', 's'], ['TF', 'tf'], ['Cross', 'dir'], ['When', 'ago'], ['Close', 'close', 1], ['EMA 200', 'ema', 1], ['% from EMA', 'dist', 1], ['Volume ×', 'vol', 1], ['RSI W', 'rw', 1], ['RSI M', 'rm', 1], ['Strategy signal'], ['Segment', 'seg']];
+    $('thead').innerHTML = '<tr>' + cols.map(([l, k, n]) => `<th class="${n ? 'num' : ''}${k === o.sk ? ' sorted' : ''}"${k ? ` data-k="${k}"` : ''}>${l}${k === o.sk ? (o.sd < 0 ? ' ↓' : ' ↑') : ''}</th>`).join('') + '</tr>';
+    $('thead').querySelectorAll('th[data-k]').forEach((th) => th.onclick = () => { const k = th.dataset.k; if (o.sk === k) o.sd = -o.sd; else { o.sk = k; o.sd = ['s', 'tf', 'dir', 'ago', 'seg'].includes(k) ? 1 : -1; } viewEma(); });
+    $('tbody').innerHTML = rows.length ? rows.map((r) => `<tr>${symCell(r.s)}<td>${r.tf}</td><td>${r.dir === 'up' ? '<span class="pill buy">↑ up</span>' : '<span class="pill sell">↓ down</span>'}${r.x.still ? '' : '<div class="why">back across now</div>'}</td>`
+      + `<td class="nowrap">${when(r.x, r.tf)}<div class="why">${dmy(r.x.date)}</div></td><td class="num">${fmt(r.close)}</td><td class="num">${fmt(r.x.ema)}</td><td class="num">${pct(r.x.dist)}</td>`
+      + `<td class="num">${volOk(r.x) ? '<b>' : ''}${r.vol != null ? fmt(r.vol, 1) + '×' : '–'}${volOk(r.x) ? '</b>' : ''}</td><td class="num">${rsiCell(r.rw)}</td><td class="num">${rsiCell(r.rm)}</td>`
+      + `<td class="why">${esc((sig[r.s] || []).join(' · '))}</td><td class="why">${segTag(r)}</td></tr>`).join('')
+      : `<tr><td class="empty" colspan="${cols.length}">No EMA 200 crosses with these filters.</td></tr>`;
+  }
+  const dmy = (d) => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' }) : '';
+
   function viewRsi() {
+    if (S && keyRows('all').length) return viewRsiKey();   // unlocked: key-parameters view from Kite data
     subChips([['all', 'All NSE'], ['n500', 'Nifty 500'], ['fresh', 'Fresh monthly cross'], ['weekly', 'Weekly also > 70']], 'rsiFilter');
     $('rule').innerHTML = 'Monthly RSI(14) above 70 on the current month\'s candle (all NSE stocks, market cap ≥ ₹1,000 cr). <b>Fresh</b> = last month closed at or below 70.';
     const sig = {};
@@ -778,6 +890,7 @@
     else if (state.tab === 'intraday') viewIntraday();
     else if (state.tab === 'oi') viewOI();
     else if (state.tab === 'rsi') viewRsi();
+    else if (state.tab === 'ema') viewEma();
     else if (state.tab === 'n500') viewUniverse();
     else if (state.tab === 'wide') viewWide();
     else if (state.tab === 'trades') viewTrades();
