@@ -391,6 +391,7 @@
     const list = [];
     if (S) {
       list.push(['focus', '🎯 Focus', S.focus.length]);
+      if (S.trades) list.push(['summary', 'Summary', 'PF']);
       for (const [k, v] of STRATS()) list.push([k, v.name.replace(' with ADX', ''), buys(k, 'W') + buys(k, 'D')]);
       if (S.intraday) list.push(['intraday', 'Intraday Swing', S.intraday.rows.length]);
       if (S.oi) list.push(['oi', 'Nifty OI', 4 + S.oi.calls.length + S.oi.puts.length]);
@@ -455,6 +456,34 @@
   }
 
   // NIFTY option OI levels for the Pine script "Nifty 3m S1 + OI reversals"
+  // one table: win rate and profit factor for each strategy, daily and weekly separately
+  function viewSummary() {
+    $('sub').innerHTML = '';
+    const T = S.trades || {};
+    const pf = (v) => v == null ? '–' : `<b>${fmt(v)}</b>`;
+    const win = (v) => v == null ? '–' : `${fmt(v, 1)}%`;
+    const rows = [];
+    for (const [k, v] of STRATS()) for (const tf of ['D', 'W']) {
+      const F = (T.full || {})[`${k}|${tf}|all`] || {};
+      const c = (T.score || []).find((x) => x.k === k && x.tf === tf) || {};
+      rows.push(`<tr><td><b>${esc(v.name)}</b></td><td>${tf === 'W' ? 'Weekly' : 'Daily'}</td>`
+        + `<td class="num">${F.n != null ? fmt(F.n, 0) : '–'}</td><td class="num">${win(F.win)}</td><td class="num">${F.avg != null ? pct(F.avg) : '–'}</td><td class="num">${pf(F.pf)}</td>`
+        + `<td class="num" style="border-left:1px solid var(--line)">${c.n != null ? fmt(c.n, 0) : '–'}</td><td class="num">${win(c.win)}</td><td class="num">${pf(c.pf)}</td><td class="num">${c.open != null ? fmt(c.open, 0) : '–'}</td></tr>`);
+    }
+    if (S.intraday && S.intraday.closed12m) {
+      const i = S.intraday.closed12m;
+      rows.push(`<tr><td><b>Intraday Swing</b></td><td>1-hour</td><td class="num">–</td><td class="num">–</td><td class="num">–</td><td class="num">–</td>`
+        + `<td class="num" style="border-left:1px solid var(--line)">${fmt(i.n, 0)}</td><td class="num">${win(i.win)}</td><td class="num">${pf(i.pf)}</td><td class="num">${ioOpen().length}</td></tr>`);
+    }
+    $('rule').innerHTML = `<b>Summary</b>: win rate and profit factor for each strategy, daily and weekly separately, on the Nifty 500. `
+      + `<b>Full history</b> = every closed trade since ${esc(T.full_since || '')}, comparable to a TradingView backtest. <b>Last 12 months</b> = trades closed in the last year (winning trend trades stay open for months, so this window leans to the losers). `
+      + `<b>PF</b> = profit factor (total gains ÷ total losses). P&amp;L on prices, fills at the next open, <b>before costs</b> (about 0.3% a trade would lower PF a little). These are the strategies' own trades, not your Zerodha fills. `
+      + `Intraday Swing runs on 1-hour candles only (longs and shorts), so it has no daily/weekly split; its numbers cover the last 12 months.`;
+    shown = [];
+    setCount(rows.length, null, 'strategy rows');
+    table([['Strategy'], ['Timeframe'], ['Full history: trades', 1], ['Win rate', 1], ['Avg trade', 1], ['PF', 1], ['Last 12 months: trades', 1], ['Win rate', 1], ['PF', 1], ['Open now', 1]], rows);
+  }
+
   function viewOI() {
     const o = S.oi;
     $('sub').innerHTML = `<span class="note">For <b>${esc(o.day)}</b> · nearest expiry ${esc(o.expiry)} · from NSE's close of the previous trading day</span>`;
@@ -887,6 +916,7 @@
     $('mainbox').hidden = false; $('rule').classList.remove('wide');
     header(); tiles(); tabs();
     if (state.tab === 'focus') viewFocus();
+    else if (state.tab === 'summary') viewSummary();
     else if (state.tab === 'intraday') viewIntraday();
     else if (state.tab === 'oi') viewOI();
     else if (state.tab === 'rsi') viewRsi();
