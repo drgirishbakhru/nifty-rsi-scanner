@@ -1,6 +1,6 @@
 [
  {
-  "scanned_at": "2026-12-24T23:01:30+05:30",
+  "scanned_at": "2026-12-25T22:58:08+05:30",
   "month": "2026-12",
   "rsi_length": 14,
   "level": 70,
@@ -8,7 +8,7 @@
   "min_bars": 24,
   "universe": 2630,
   "fetched": 2629,
-  "too_short": 564,
+  "too_short": 566,
   "total_market_size": 751,
   "bse_ok": true,
   "bse_list_at": "2026-12-24T23:01:19+05:30",
