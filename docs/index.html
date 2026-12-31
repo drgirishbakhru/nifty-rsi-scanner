@@ -127,6 +127,49 @@
   details.sc summary { cursor: pointer; color: var(--fg); font-weight: 500; }
   .upd .lead { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
   .btn.big { font-size: .9rem; padding: 8px 16px; }
+  /* Market pulse: breadth and NIFTY options, below the update buttons */
+  .pulse { --mk-up: #13794b; --mk-dn: #b3361f; --mk-flat: #aab4af; gap: 16px; }
+  @media (prefers-color-scheme: dark) { .pulse { --mk-up: #35a673; --mk-dn: #e0654c; --mk-flat: #56625d; } }
+  .pulse h2 { margin: 0; font: 400 1.5rem/1.2 var(--serif); }
+  .pulse h3 { margin: 0; font: 600 .95rem var(--sans); }
+  .pulse h4 { margin: 0; font: 500 .8rem var(--sans); color: var(--muted); }
+  .pulse p { margin: 0; }
+  .p-head { display: grid; gap: 6px; }
+  .p-head > div { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+  .p-head .pill { font-size: .85rem; padding: 2px 12px; }
+  .pill.flat { color: var(--fg); background: var(--line); }
+  .p-cols { display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); align-items: start; }
+  .p-col { display: grid; gap: 16px; min-width: 0; }
+  .p-blk { display: grid; gap: 6px; min-width: 0; }
+  .split { display: flex; gap: 2px; height: 14px; }
+  .split i { display: block; min-width: 2px; border-radius: 3px; }
+  .m-up { background: var(--mk-up); fill: var(--mk-up); } .m-dn { background: var(--mk-dn); fill: var(--mk-dn); } .m-flat { background: var(--mk-flat); fill: var(--mk-flat); }
+  .s-lab { display: flex; justify-content: space-between; gap: 8px; font-size: .82rem; color: var(--muted); }
+  .s-lab b { color: var(--fg); font: 500 .95rem var(--mono); }
+  .key { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
+  .pulse table { font-size: .8rem; }
+  .pulse th, .pulse td { padding: 5px 6px; position: static; }
+  .pulse th:first-child, .pulse td:first-child { padding-left: 0; }
+  .p-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 10px 14px; }
+  .p-facts div { display: grid; gap: 1px; align-content: start; }
+  .p-facts div > span, .p-facts small { font-size: .74rem; color: var(--muted); }
+  .p-facts b { font: 500 1rem var(--mono); font-variant-numeric: tabular-nums; }
+  .pulse svg { display: block; width: 100%; height: auto; }
+  .pulse svg text { font: 11px var(--mono); fill: var(--muted); }
+  .pulse svg .hit { fill: transparent; }
+  .pulse svg g.b:hover .hit { fill: var(--accent-soft); }
+  .oi-row { display: grid; grid-template-columns: 1fr 3.6rem 1fr; align-items: center; height: 15px; font: .72rem var(--mono); }
+  .oi-row:hover { background: var(--accent-soft); }
+  .oi-row span { text-align: center; color: var(--muted); }
+  .oi-row.wall span { color: var(--fg); font-weight: 500; }
+  .oi-row div { height: 10px; display: flex; align-items: center; gap: 5px; }
+  .oi-row div:first-child { flex-direction: row-reverse; }
+  .oi-row i { display: block; height: 100%; min-width: 1px; }
+  .oi-row div:first-child i { border-radius: 3px 0 0 3px; } .oi-row div:last-child i { border-radius: 0 3px 3px 0; }
+  .oi-spot { display: flex; align-items: center; gap: 8px; font: 500 .72rem var(--mono); color: var(--fg); }
+  .oi-spot::before, .oi-spot::after { content: ""; flex: 1; border-top: 1px dashed var(--muted); }
+  .pulse details summary { cursor: pointer; font-size: .85rem; font-weight: 500; }
+  #ptip { position: fixed; z-index: 9; pointer-events: none; background: var(--fg); color: var(--panel); border-radius: 6px; padding: 5px 9px; font-size: .76rem; max-width: 17rem; }
   footer { font-size: .75rem; color: var(--muted); }
   footer a { color: var(--muted); }
   @media (max-width: 40rem) { .hide-sm { display: none; } }
@@ -154,7 +197,7 @@
   <section class="card upd" id="upd" hidden aria-label="Update">
     <div class="lead">
       <button type="button" class="btn solid big" id="upd-all">Refresh entire dashboard</button>
-      <span class="note">Nifty 500, Intraday Swing, Nifty OI, wider universe and trades, in one run (about 10–20 minutes).</span>
+      <span class="note">Nifty 500, Intraday Swing, Nifty OI, market pulse, wider universe and trades, in one run (about 10–20 minutes).</span>
     </div>
     <div class="controls">
       <a class="btn" id="kite-login" href="#">Log in to Zerodha</a>
@@ -164,6 +207,8 @@
     </div>
     <p class="note" id="upd-status" role="status" aria-live="polite"></p>
   </section>
+
+  <section class="card pulse" id="pulse" hidden aria-label="Market pulse"></section>
 
   <section class="tiles" id="tiles"></section>
 
@@ -221,7 +266,7 @@
 
   // The page's own version. When index.html on GitHub has a different one (the page code was updated),
   // the page reloads itself, so an open tab or a cached copy never keeps running old code.
-  const BUILD = '2026-12-09b';
+  const BUILD = '2026-12-31a';
   async function newerPage() {
     const html = await fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').catch(() => '');
     const m = html.match(/const BUILD = '([^']+)'/);
@@ -368,6 +413,119 @@
     }
     if (r) bits.push(`RSI list updated ${new Date(r.scanned_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}.`);
     $('meta').innerHTML = bits.join(' ');
+  }
+
+  // ---- Market pulse: breadth (Nifty 500) and NIFTY option positions, from core/pulse.py ----
+  let pExp = 0;            // which expiry the options half shows
+  const int = (v) => fmt(v, 0);
+  const sgn = (v, d = 0) => v == null ? '–' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${fmt(Math.abs(v), d)}`;
+  const VERDICT = { up: ['buy', '▲ Moving up'], down: ['sell', '▼ Moving down'], sideways: ['flat', '◆ Consolidating'] };
+  const split = (parts) => `<div class="split" aria-hidden="true">${parts.filter(([n]) => n > 0).map(([n, c]) => `<i class="${c}" style="flex:${n}"></i>`).join('')}</div>`;
+
+  function pulseHead(b) {
+    const [cls, label] = VERDICT[b.verdict], now = b.trend[0], wk = b.trend[1];
+    const r = b.adv / Math.max(b.dec, 1);
+    const day = r >= 2 ? 'broad buying' : r <= 0.5 ? 'broad selling' : 'no broad move either way';
+    const gap = now.up - now.down, was = wk.up == null ? null : wk.up - wk.down;
+    const drift = was == null ? '' : gap - was >= 5 ? ' Breadth has improved over the past week.' : gap - was <= -5 ? ' Breadth has weakened over the past week.' : ' Little changed over the past week.';
+    return `<div class="p-head"><div><h2>Market pulse</h2><span class="pill ${cls}">${label}</span></div>`
+      + `<p><b>${fmt(now.up, 0)}%</b> of Nifty 500 stocks are trending up and <b>${fmt(now.down, 0)}%</b> down.${drift} On ${esc(b.date)}: ${day}, <b>${int(b.adv)}</b> up and <b>${int(b.dec)}</b> down.</p></div>`;
+  }
+
+  function netChart(net) {
+    const W = 480, H = 118, mid = 52, max = Math.max(1, ...net.map(([, v]) => Math.abs(v))), w = W / net.length;
+    const bars = net.map(([d, v], i) => {
+      const h = Math.max(1, Math.abs(v) / max * 46), x = i * w;
+      return `<g class="b" data-tip="${esc(d)}: ${v === 0 ? 'advances equal declines' : `${int(Math.abs(v))} more ${v > 0 ? 'advances' : 'declines'}`}"><rect class="hit" x="${x}" y="0" width="${w}" height="104"/>`
+        + `<rect class="${v >= 0 ? 'm-up' : 'm-dn'}" x="${x + 1}" y="${v >= 0 ? mid - h : mid}" width="${w - 2}" height="${h}" rx="2"/></g>`;
+    }).join('');
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Advances minus declines for the last ${net.length} sessions">${bars}<line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="var(--line)"/>`
+      + `<text x="0" y="${H - 2}">${esc(net[0][0])}</text><text x="${W}" y="${H - 2}" text-anchor="end">${esc(net[net.length - 1][0])}</text></svg>`;
+  }
+
+  function pulseBreadth(b, eod) {
+    const t = b.trend[0], side = Math.max(0, 100 - t.up - t.down), p = (v) => v == null ? '–' : `${fmt(v, 0)}%`;
+    const sec = (list) => list.map((x) => `<tr><td>${esc(x.n)}</td><td class="num">${pct(x.chg)}</td><td class="num">${x.adv} of ${x.tot}</td></tr>`).join('');
+    const segs = Object.entries(b.seg).map(([k, v]) => `<tr><td>${k} cap</td><td class="num">${v.adv}</td><td class="num">${v.dec}</td></tr>`).join('');
+    const nse = eod && eod.nse;
+    return `<div class="p-col"><h3>Breadth <span class="note">· Nifty 500, ${esc(b.date)}${S.daily_final || b.date !== S.candle ? '' : ', market still open'}</span></h3>
+      <div class="p-blk"><h4>Advances and declines</h4>${split([[b.adv, 'm-up'], [b.same, 'm-flat'], [b.dec, 'm-dn']])}
+        <div class="s-lab"><span><b>${int(b.adv)}</b> up</span>${b.same ? `<span><b>${b.same}</b> flat</span>` : ''}<span><b>${int(b.dec)}</b> down</span></div></div>
+      <div class="p-blk"><h4>Trend of each stock</h4>${split([[t.up, 'm-up'], [side, 'm-flat'], [t.down, 'm-dn']])}
+        <div class="s-lab"><span><b>${p(t.up)}</b> up</span><span><b>${p(side)}</b> sideways</span><span><b>${p(t.down)}</b> down</span></div></div>
+      <div class="p-blk"><h4>Advances minus declines, last ${b.net.length} sessions</h4>${netChart(b.net)}</div>
+      <div class="p-facts">
+        <div><span>Moved 2% or more</span><b>${b.up2} up · ${b.dn2} down</b></div>
+        <div><span>52-week highs · lows</span><b>${b.hi52 ?? '–'} · ${b.lo52 ?? '–'}</b></div>
+        <div><span>Typical stock (median)</span><b>${pct(b.median)}</b></div>
+        ${nse ? `<div><span>All NSE stocks, ${esc(eod.date)}</span><b>${int(nse.adv)} up · ${int(nse.dec)} down</b></div>` : ''}
+      </div>
+      <div class="p-blk"><table><thead><tr><th>Stocks above their</th><th class="num">Now</th><th class="num">Week ago</th><th class="num">Month ago</th></tr></thead><tbody>
+        ${['20', '50', '200'].map((n) => `<tr><td>${n}-day average</td>${b.above[n].map((v) => `<td class="num">${p(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <details><summary>Sectors and company size</summary>
+        <table><thead><tr><th>Sector</th><th class="num">Median move</th><th class="num">Advancing</th></tr></thead><tbody>${sec(b.sectors)}</tbody></table>
+        <table><thead><tr><th>Size</th><th class="num">Up</th><th class="num">Down</th></tr></thead><tbody>${segs}</tbody></table></details></div>`;
+  }
+
+  function pulseOptions(o, eod) {
+    if (pExp >= o.expiries.length) pExp = 0;
+    const e = o.expiries[pExp], [cw, pw] = [e.calls.top[0], e.puts.top[0]];
+    const max = Math.max(1, ...e.strikes.flatMap((r) => [r[1], r[2]]));
+    const bar = (v, c, wall) => `<div><i class="${c}" style="width:${v / max * 78}%"></i>${wall ? fmt(v, 0) : ''}</div>`;
+    let spotDone = false;
+    const rows = e.strikes.slice().reverse().map(([k, c, p, dc, dp]) => {   // high strikes on top, like a price chart
+      const spot = !spotDone && k < o.spot ? `<div class="oi-spot">Nifty ${int(o.spot)}</div>` : '';
+      if (spot) spotDone = true;
+      return `${spot}<div class="oi-row${k === cw[0] || k === pw[0] ? ' wall' : ''}" data-tip="${int(k)}: puts ${fmt(p, 1)} lakh (${sgn(dp, 1)} that day), calls ${fmt(c, 1)} lakh (${sgn(dc, 1)} that day)">`
+        + `${bar(p, 'm-up', k === pw[0])}<span>${k}</span>${bar(c, 'm-dn', k === cw[0])}</div>`;
+    }).join('');
+    const traded = (x) => x.traded.map((r) => int(r[0])).join(', ');
+    const change = (x, name) => [x.added && `${name} added most at <b>${int(x.added[0])}</b> (${sgn(x.added[2], 1)} lakh)`, x.cut && `cut most at <b>${int(x.cut[0])}</b> (${sgn(x.cut[2], 1)} lakh)`].filter(Boolean).join(', ');
+    const top = (x) => x.top.map((r) => `<tr><td class="num">${int(r[0])}</td><td class="num">${fmt(r[1], 1)}</td><td class="num">${sgn(r[2], 1)}</td><td class="num">${fmt(r[3], 0)}</td></tr>`).join('');
+    const tbl = (name, x) => `<table><thead><tr><th class="num">${name} strike</th><th class="num">Open interest</th><th class="num">Day change</th><th class="num">Traded</th></tr></thead><tbody>${top(x)}</tbody></table>`;
+    const f = eod && eod.fii, v = eod && eod.vix;
+    return `<div class="p-col"><h3>Nifty options <span class="note">· NSE close of ${esc(o.date)}</span></h3>
+      ${o.expiries.length > 1 ? `<div class="controls">${o.expiries.map((x, i) => `<button type="button" class="chip small" data-pe="${i}" aria-pressed="${i === pExp}">${i ? 'Monthly' : 'Nearest'}, ${esc(x.expiry.slice(0, 6))}</button>`).join('')}</div>` : ''}
+      <p>Most calls are at <b>${int(cw[0])}</b> and most puts at <b>${int(pw[0])}</b>. Most traded: calls ${traded(e.calls)}; puts ${traded(e.puts)}.</p>
+      <div class="p-blk"><h4>Open interest by strike, lakh shares</h4>
+        <div class="s-lab"><span><i class="key m-up"></i>Puts (often support)</span><span><i class="key m-dn"></i>Calls (often resistance)</span></div>
+        <div>${rows}</div></div>
+      <p class="rule">${[change(e.calls, 'Calls'), change(e.puts, 'Puts')].filter(Boolean).join('. ')}.</p>
+      <div class="p-facts">
+        <div><span>Put/call ratio</span><b>${fmt(e.pcr)}</b><small>${e.pcr < 0.8 ? 'more calls open' : e.pcr > 1.2 ? 'more puts open' : 'balanced'}</small></div>
+        <div><span>Max pain</span><b>${int(e.pain)}</b></div>
+        ${e.move ? `<div><span>Move priced in by ${esc(e.expiry.slice(0, 6))}</span><b>± ${int(e.move)}</b><small>${int(o.spot - e.move)} to ${int(o.spot + e.move)}</small></div>` : ''}
+        ${v ? `<div><span>India VIX</span><b>${fmt(v[0])}</b><small>${pct(v[1])} on the day</small></div>` : ''}
+        ${f ? `<div><span>FII index futures</span><b>${fmt(f.pct, 1)}% long</b><small>${f.prev != null ? `${fmt(f.prev, 1)}% the day before, ` : ''}net ${sgn(f.long - f.short)} contracts</small></div>` : ''}
+      </div>
+      <details><summary>Top 5 strikes</summary>${tbl('Call', e.calls)}${tbl('Put', e.puts)}</details></div>`;
+  }
+
+  function pulse() {
+    const P = S && S.pulse, box = $('pulse');
+    box.hidden = !(P && (P.breadth || P.options));
+    if (box.hidden) return;
+    const old = [...box.querySelectorAll('details')], open = old.length ? old.map((d) => d.open) : [P.breadth && innerWidth > 850];   // sectors start open on a wide screen
+    box.innerHTML = (P.breadth ? pulseHead(P.breadth) : '<h2>Market pulse</h2>')
+      + `<div class="p-cols">${P.breadth ? pulseBreadth(P.breadth, P.eod) : ''}${P.options ? pulseOptions(P.options, P.eod) : ''}</div>`
+      + `<details><summary>How to read this</summary><p class="rule"><b>Trending up</b> = close above the 50-day EMA, 20-day EMA above the 50-day, and ADX above 20; <b>down</b> is the mirror image; the rest are sideways. `
+      + `The market is <b>moving up</b> or <b>down</b> when one side leads by 20 points or more, otherwise <b>consolidating</b>. It describes the market now; it is not a forecast and no strategy uses it. `
+      + `<b>Max pain</b> = the expiry level where option buyers are paid least. <b>Move priced in</b> = the at-the-money call plus put price. `
+      + `Breadth updates with "Refresh entire dashboard" or "Update Nifty 500". Options, VIX, FII and all-NSE figures come from NSE's end-of-day files (about 6 PM), so they show the last close.</p></details>`;
+    box.querySelectorAll('details').forEach((d, i) => { d.open = !!open[i]; });
+    box.querySelectorAll('[data-pe]').forEach((b) => b.onclick = () => { pExp = +b.dataset.pe; pulse(); });
+  }
+  {   // tooltip for the two charts (hover, or tap on a phone)
+    const tip = document.createElement('div'); tip.id = 'ptip'; tip.hidden = true; document.body.append(tip);
+    const move = (e) => {
+      const t = e.target.closest && e.target.closest('#pulse [data-tip]');
+      tip.hidden = !t; if (!t) return;
+      tip.textContent = t.dataset.tip;
+      tip.style.left = Math.max(8, Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8)) + 'px';
+      tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 12) + 'px';
+    };
+    document.addEventListener('pointermove', move); document.addEventListener('pointerdown', move);
+    addEventListener('scroll', () => { tip.hidden = true; }, { passive: true });
   }
 
   function tiles() {
@@ -914,7 +1072,7 @@
 
   function render() {
     $('mainbox').hidden = false; $('rule').classList.remove('wide');
-    header(); tiles(); tabs();
+    header(); pulse(); tiles(); tabs();
     if (state.tab === 'focus') viewFocus();
     else if (state.tab === 'summary') viewSummary();
     else if (state.tab === 'intraday') viewIntraday();
