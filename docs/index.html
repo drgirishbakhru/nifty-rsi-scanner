@@ -505,7 +505,7 @@
     const P = S && S.pulse, box = $('pulse');
     box.hidden = !(P && (P.breadth || P.options));
     if (box.hidden) return;
-    const old = [...box.querySelectorAll('details')], open = old.length ? old.map((d) => d.open) : [P.breadth && innerWidth > 850];   // sectors start open on a wide screen
+    const open = [...box.querySelectorAll('details')].map((d) => d.open);
     box.innerHTML = (P.breadth ? pulseHead(P.breadth) : '<h2>Market pulse</h2>')
       + `<div class="p-cols">${P.breadth ? pulseBreadth(P.breadth, P.eod) : ''}${P.options ? pulseOptions(P.options, P.eod) : ''}</div>`
       + `<details><summary>How to read this</summary><p class="rule"><b>Trending up</b> = close above the 50-day EMA, 20-day EMA above the 50-day, and ADX above 20; <b>down</b> is the mirror image; the rest are sideways. `
