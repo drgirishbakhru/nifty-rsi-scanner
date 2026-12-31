@@ -92,6 +92,8 @@
   td.stick { position: sticky; left: 0; background: var(--panel); z-index: 0; white-space: nowrap; }
   tr.focus td.stick { background: var(--focus); }
   .sym .why { font-weight: 400; }
+  .mvl { font-size: .68rem; color: var(--muted); letter-spacing: -.01em; white-space: normal; max-width: 9.5rem; }
+  .mvl > span { white-space: nowrap; }
   .dim { color: var(--muted); }
   input[type=search] { font: inherit; font-size: .85rem; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); flex: 1 1 10rem; max-width: 16rem; min-width: 0; }
 
@@ -199,7 +201,7 @@
     </div>
   </section>
 
-  <footer>Strategy signals from Kite (NSE official closes), published when the scan runs. RSI list from Yahoo, updated every weekday at 4:30 PM IST. Orders fill at the next candle's open. Not investment advice. Symbols open on TradingView. <a href="#" id="forget">Forget password on this device</a></footer>
+  <footer>Day, 1M and 3M = price change on the last day, over one month and over three months, as of the last scan. Strategy signals from Kite (NSE official closes), published when the scan runs. RSI list from Yahoo, updated every weekday at 4:30 PM IST. Orders fill at the next candle's open. Not investment advice. Symbols open on TradingView. <a href="#" id="forget">Forget password on this device</a></footer>
 </main>
 
 <script>
@@ -240,7 +242,7 @@
 
   // The page's own version. When index.html on GitHub has a different one (the page code was updated),
   // the page reloads itself, so an open tab or a cached copy never keeps running old code.
-  const BUILD = '2026-12-31a';
+  const BUILD = '2026-12-31b';
   async function newerPage() {
     const html = await fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').catch(() => '');
     const m = html.match(/const BUILD = '([^']+)'/);
@@ -466,13 +468,24 @@
     $('tbody').innerHTML = rows.length ? rows.join('') : `<tr><td class="empty" colspan="${cols.length}">Nothing here today.</td></tr>`;
   }
 
+  // Price change of a stock: on the last day, over 1 month and 3 months, as [day, 1M, 3M] (core/overview.moves)
+  const MOVE_COLS = [['Day', 1], ['1M', 1], ['3M', 1]];
+  let MV = {}, mvOf = null;
+  function mv(s) {
+    if (mvOf !== S) { mvOf = S; MV = S ? { ...((S.wide && S.wide.moves) || {}), ...(S.moves || {}) } : {}; }
+    return MV[s] || [null, null, null];
+  }
+  const moveCells = (s) => mv(s).map((v) => `<td class="num">${signed(v)}</td>`).join('');
+  const moveLine = (s) => { const m = mv(s); return m.every((v) => v == null) ? '' : `<div class="mvl" title="Price change: last day, 1 month, 3 months"><span>1D ${signed(m[0])}</span> <span>1M ${signed(m[1])}</span> <span>3M ${signed(m[2])}</span></div>`; };
+  const moveOf = (s, k) => mv(s)[{ d1: 0, m1: 1, m3: 2 }[k]];
+
   function viewFocus() {
     $('sub').innerHTML = '';
     $('rule').innerHTML = '<b>Focus</b> = a BUY from any strategy (daily or weekly) where <b>daily RSI and weekly RSI are both above 70</b> (current week counted at the latest close). <b>Why</b> shows the RSI values and flags a <b>fresh cross</b>. Chosen by backtest: these BUYs did better than the rest in both strategies.';
     shown = S.focus.map((r) => [r.s]);
     setCount(S.focus.length, null, S.focus.length === 1 ? 'focus signal' : 'focus signals');
-    table([['Symbol'], ['Strategy'], ['Timeframe'], ['SL', 1], ['Risk %', 1], ['Close', 1], ['RSI D', 1], ['RSI W', 1], ['RSI M', 1], ['Why']],
-      S.focus.map((r) => `<tr class="focus">${symCell(r.s)}<td>${esc(r.strat)}</td><td>${esc(r.tf)}</td><td class="num">${fmt(r.sl)}</td><td class="num">${fmt(r.risk)}</td><td class="num">${fmt(r.close)}</td><td class="num">${r.rd == null ? '' : rsiCell(r.rd)}</td><td class="num">${rsiCell(r.rw)}</td><td class="num">${rsiCell(r.rm)}</td><td class="why">${esc(r.why)}</td></tr>`));
+    table([['Symbol'], ['Strategy'], ['Timeframe'], ['SL', 1], ['Risk %', 1], ['Close', 1], ...MOVE_COLS, ['RSI D', 1], ['RSI W', 1], ['RSI M', 1], ['Why']],
+      S.focus.map((r) => `<tr class="focus">${symCell(r.s)}<td>${esc(r.strat)}</td><td>${esc(r.tf)}</td><td class="num">${fmt(r.sl)}</td><td class="num">${fmt(r.risk)}</td><td class="num">${fmt(r.close)}</td>${moveCells(r.s)}<td class="num">${r.rd == null ? '' : rsiCell(r.rd)}</td><td class="num">${rsiCell(r.rw)}</td><td class="num">${rsiCell(r.rm)}</td><td class="why">${esc(r.why)}</td></tr>`));
   }
 
   function viewStrategy(k) {
@@ -483,8 +496,8 @@
     shown = rows.map((r) => [r.s]);
     const nb = rows.filter((r) => r.sig === 'BUY').length;
     setCount(rows.length, null, `${state.tf === 'W' ? 'weekly' : 'daily'} signals (${nb} BUY · ${rows.length - nb} EXIT)`);
-    table([['Symbol'], ['Signal'], ['SL', 1], ['Risk %', 1], ['Close', 1], ['RSI M', 1], ['RSI W', 1], ['In trade since'], ['P&L %', 1], ['Segment']],
-      rows.map((r) => `<tr class="${r.focus ? 'focus' : ''}">${symCell(r.s)}<td>${pill(r.sig)}${r.focus ? ' ★' : ''}</td><td class="num">${fmt(r.sl)}</td><td class="num">${fmt(r.risk)}</td><td class="num">${fmt(r.close)}</td><td class="num">${rsiCell(r.rm)}</td><td class="num">${rsiCell(r.rw)}</td><td>${esc(r.since)}</td><td class="num">${pct(r.pnl)}</td><td>${esc(r.seg)}</td></tr>`));
+    table([['Symbol'], ['Signal'], ['SL', 1], ['Risk %', 1], ['Close', 1], ...MOVE_COLS, ['RSI M', 1], ['RSI W', 1], ['In trade since'], ['P&L %', 1], ['Segment']],
+      rows.map((r) => `<tr class="${r.focus ? 'focus' : ''}">${symCell(r.s)}<td>${pill(r.sig)}${r.focus ? ' ★' : ''}</td><td class="num">${fmt(r.sl)}</td><td class="num">${fmt(r.risk)}</td><td class="num">${fmt(r.close)}</td>${moveCells(r.s)}<td class="num">${rsiCell(r.rm)}</td><td class="num">${rsiCell(r.rw)}</td><td>${esc(r.since)}</td><td class="num">${pct(r.pnl)}</td><td>${esc(r.seg)}</td></tr>`));
   }
 
   function viewIntraday() {
@@ -493,8 +506,8 @@
     $('rule').innerHTML = esc(d.rules);
     shown = d.rows.map((r) => [r.s]);
     setCount(d.rows.length, null, 'setups and open trades');
-    table([['Symbol'], ['Status'], ['Setup'], ['Entry', 1], ['Since'], ['Stop', 1], ['Target', 1], ['Close', 1], ['P&L %', 1]],
-      d.rows.map((r) => `<tr>${symCell(r.s)}<td>${pill(r.status)}</td><td>${esc(r.kind)} <span class="why">${esc(r.side)}</span></td><td class="num">${fmt(r.entry)}</td><td>${esc(r.since)}</td><td class="num">${fmt(r.stop)}</td><td class="num">${r.target == null ? '<span class="why">trail</span>' : fmt(r.target)}</td><td class="num">${fmt(r.close)}</td><td class="num">${pct(r.pnl)}</td></tr>`));
+    table([['Symbol'], ['Status'], ['Setup'], ['Entry', 1], ['Since'], ['Stop', 1], ['Target', 1], ['Close', 1], ...MOVE_COLS, ['P&L %', 1]],
+      d.rows.map((r) => `<tr>${symCell(r.s)}<td>${pill(r.status)}</td><td>${esc(r.kind)} <span class="why">${esc(r.side)}</span></td><td class="num">${fmt(r.entry)}</td><td>${esc(r.since)}</td><td class="num">${fmt(r.stop)}</td><td class="num">${r.target == null ? '<span class="why">trail</span>' : fmt(r.target)}</td><td class="num">${fmt(r.close)}</td>${moveCells(r.s)}<td class="num">${pct(r.pnl)}</td></tr>`));
   }
 
   // NIFTY option OI levels for the Pine script "Nifty 3m S1 + OI reversals"
@@ -596,7 +609,7 @@
     let rows = UV.rows.filter((r) => (u.seg === 'all' || r.seg === u.seg) && (!u.rsi || r.rsi60) && (!u.strong || isStrong(r))
       && (!u.adx || (r.ad > 20 && r.aw > 20)) && (!q || r.s.toLowerCase().includes(q) || (r.ind || '').toLowerCase().includes(q)));
     const k = u.k, dir = u.dir;
-    const val = (r) => k === 'rsi' ? nRsi(r) * 1000 + (r.rw ?? 0) : k === 'adx' ? Math.max(r.ad ?? 0, r.aw ?? 0) : r[k];
+    const val = (r) => k === 'rsi' ? nRsi(r) * 1000 + (r.rw ?? 0) : k === 'adx' ? Math.max(r.ad ?? 0, r.aw ?? 0) : /^(d1|m1|m3)$/.test(k) ? moveOf(r.s, k) : r[k];
     rows = rows.slice().sort((a, b) => {
       const x = val(a), y = val(b);
       if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1;
@@ -610,7 +623,7 @@
     if (u.adx) fl.push('ADX > 20 on D and W');
     if (q) fl.push(`"${u.q.trim()}"`);
     setCount(rows.length, UV.rows.length, 'stocks', fl);
-    const cols = [['Symbol', 's'], ['Mcap ₹ cr', 'mcap', 1], ['Price', 'price', 1], ['PE', 'pe', 1], ['EV / EBITDA', 'ev', 1],
+    const cols = [['Symbol', 's'], ['Mcap ₹ cr', 'mcap', 1], ['Price', 'price', 1], ['Day', 'd1', 1], ['1M', 'm1', 1], ['3M', 'm3', 1], ['PE', 'pe', 1], ['EV / EBITDA', 'ev', 1],
       ['EPS growth 2y', 'g2', 1], ['vs M EMA20', 'dm', 1], ['vs Q EMA20', 'dq', 1], ['RSI  D · W · M', 'rsi'], ['ADX  D · W', 'adx'], ['Vol 5d / 30d', 'vol']];
     $('thead').innerHTML = '<tr>' + cols.map(([l, key, n]) => `<th class="${n ? 'num' : ''}${key === k ? ' sorted' : ''}" data-k="${key}">${l}${key === k ? (dir < 0 ? ' ↓' : ' ↑') : ''}</th>`).join('') + '</tr>';
     $('thead').querySelectorAll('th[data-k]').forEach((th) => th.onclick = () => {
@@ -619,7 +632,7 @@
     $('tbody').innerHTML = rows.length ? rows.map((r) => {
       const st = isStrong(r);
       return `<tr class="${st ? 'focus' : ''}"><td class="sym stick">${st ? '★ ' : ''}<a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSym(r.s))}" target="_blank" rel="noopener">${esc(r.s)}</a><div class="why">${esc(r.seg)}${wide && r.new ? ` · listed ${esc(r.new.slice(5))}` : ''}</div></td>`
-        + `<td class="num">${plain(r.mcap, 0)}</td><td class="num">${plain(r.price, 2)}</td><td class="num">${plain(r.pe)}</td><td class="num">${plain(r.ev)}</td>`
+        + `<td class="num">${plain(r.mcap, 0)}</td><td class="num">${plain(r.price, 2)}</td>${moveCells(r.s)}<td class="num">${plain(r.pe)}</td><td class="num">${plain(r.ev)}</td>`
         + `<td class="num">${signed(r.g2)}</td><td class="num">${signed(r.dm)}</td><td class="num">${signed(r.dq)}</td>`
         + `<td class="nowrap">${badge(r.rd, 60)}${badge(r.rw, 60)}${badge(r.rm, 60)}</td><td class="nowrap">${badge(r.ad, 20)}${badge(r.aw, 20)}</td><td>${vol(r.vol)}</td></tr>`;
     }).join('') : `<tr><td class="empty" colspan="${cols.length}">No stocks match.</td></tr>`;
@@ -669,16 +682,16 @@
       const rows = W.rsi.filter(keep);
       shown = rows.map((r) => [r.s]);
       setCount(rows.length, W.rsi.length, 'stocks with monthly RSI > 70', fl);
-      table([['Symbol'], ['Monthly RSI', 1], ['Prev', 1], ['Fresh'], ['Close', 1], ...TECH_COLS, ['Mcap ₹ cr', 1], ['Traded ₹ cr/day', 1], ['Segment'], ['Industry']],
-        rows.map((r) => `<tr>${symCell(r.s)}<td class="num">${rsiCell(r.rm)}</td><td class="num">${fmt(r.rmp, 1)}</td><td>${r.mf ? '<span class="pill buy">fresh</span>' : ''}</td><td class="num">${fmt(r.close)}</td>${techCells(U[r.s])}<td class="num">${fmt(r.mcap, 0)}</td><td class="num">${fmt(r.val, 1)}</td>${segCell(r)}<td class="why">${esc(r.ind)}</td></tr>`));
+      table([['Symbol'], ['Monthly RSI', 1], ['Prev', 1], ['Fresh'], ['Close', 1], ...MOVE_COLS, ...TECH_COLS, ['Mcap ₹ cr', 1], ['Traded ₹ cr/day', 1], ['Segment'], ['Industry']],
+        rows.map((r) => `<tr>${symCell(r.s)}<td class="num">${rsiCell(r.rm)}</td><td class="num">${fmt(r.rmp, 1)}</td><td>${r.mf ? '<span class="pill buy">fresh</span>' : ''}</td><td class="num">${fmt(r.close)}</td>${moveCells(r.s)}${techCells(U[r.s])}<td class="num">${fmt(r.mcap, 0)}</td><td class="num">${fmt(r.val, 1)}</td>${segCell(r)}<td class="why">${esc(r.ind)}</td></tr>`));
       return;
     }
     const rows = W.rows.filter((r) => (w.tf === 'all' || r.tf === w.tf) && keep(r));
     shown = [...new Set(rows.map((r) => r.s))].map((s) => [s]);
     const nb = rows.filter((r) => r.sig === 'BUY').length;
     setCount(rows.length, null, `signals (${nb} BUY · ${rows.length - nb} EXIT)`, fl);
-    table([['Symbol'], ['Strategy'], ['TF'], ['Signal'], ['SL', 1], ['Risk %', 1], ['Close', 1], ['In trade since'], ['P&L %', 1], ...TECH_COLS, ['Mcap ₹ cr', 1], ['Segment']],
-      rows.map((r) => `<tr class="${r.focus ? 'focus' : ''}">${symCell(r.s)}<td>${esc(r.strat.replace(' with ADX', ''))}</td><td>${r.tf}</td><td style="min-width:10rem">${pill(r.sig)}${r.focus ? ' ★' : ''}${r.why ? `<div class="why">${esc(r.why)}</div>` : ''}</td><td class="num">${fmt(r.sl)}</td><td class="num">${fmt(r.risk)}</td><td class="num">${fmt(r.close)}</td><td class="nowrap">${esc(r.since)}</td><td class="num">${pct(r.pnl)}</td>${techCells(U[r.s])}<td class="num">${fmt(r.mcap, 0)}</td>${segCell(r)}</tr>`));
+    table([['Symbol'], ['Strategy'], ['TF'], ['Signal'], ['SL', 1], ['Risk %', 1], ['Close', 1], ...MOVE_COLS, ['In trade since'], ['P&L %', 1], ...TECH_COLS, ['Mcap ₹ cr', 1], ['Segment']],
+      rows.map((r) => `<tr class="${r.focus ? 'focus' : ''}">${symCell(r.s)}<td>${esc(r.strat.replace(' with ADX', ''))}</td><td>${r.tf}</td><td style="min-width:10rem">${pill(r.sig)}${r.focus ? ' ★' : ''}${r.why ? `<div class="why">${esc(r.why)}</div>` : ''}</td><td class="num">${fmt(r.sl)}</td><td class="num">${fmt(r.risk)}</td><td class="num">${fmt(r.close)}</td>${moveCells(r.s)}<td class="nowrap">${esc(r.since)}</td><td class="num">${pct(r.pnl)}</td>${techCells(U[r.s])}<td class="num">${fmt(r.mcap, 0)}</td>${segCell(r)}</tr>`));
   }
 
   // Intraday Swing positions that are open now (from the Intraday Swing tab's data)
@@ -756,7 +769,7 @@
     const pfOf = (a) => { const w = sum(a.filter((x) => x > 0)), l = -sum(a.filter((x) => x <= 0)); return l > 0 ? fmt(w / l) : '–'; };
     const stat = (label, v) => `<div><span>${label}</span><b>${v}</b></div>`;
     const dmyt = (d) => d ? `${dmy(d.slice(0, 10))} ${d.slice(11, 16)}` : '';
-    const sym = (r, sub) => `<td class="sym nowrap"><a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSym(r.s))}" target="_blank" rel="noopener">${esc(r.s)}</a>${r.exiting ? ` <span title="The latest candle closed below the exit level, so the strategy sells at the next candle's open. Until then the trade is still open.">${pill('SELL next open')}</span>` : ''}<div class="why">${sub}</div></td>`;
+    const sym = (r, sub) => `<td class="sym nowrap"><a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSym(r.s))}" target="_blank" rel="noopener">${esc(r.s)}</a>${r.exiting ? ` <span title="The latest candle closed below the exit level, so the strategy sells at the next candle's open. Until then the trade is still open.">${pill('SELL next open')}</span>` : ''}<div class="why">${sub}</div>${moveLine(r.s)}</td>`;
     t.cs ||= {};
     const DESC = new Set(['pnl', 'days', 'stop', 'target', 'bars', 'ed', 'xd']);
     const col = (id, title, rows, head, cells, statsHtml, foot, list) => {
@@ -886,13 +899,13 @@
     shown = rows.map((r) => [r.s]);
     setCount(rows.length, base.length, `stocks with weekly or monthly RSI > ${L}`, [shows[o.show][0], o.mAlso ? 'Monthly also > 70' : '', o.ema ? 'EMA 200 cross with volume' : '', q ? `"${o.q.trim()}"` : ''].filter(Boolean));
     const tick = '<span class="tick">✓</span>';
-    $('thead').innerHTML = `<tr class="grp-row"><th colspan="5"></th><th colspan="3" class="grp">Key parameters</th><th colspan="2"></th></tr>`
-      + '<tr><th>Symbol</th><th class="num">Close</th><th class="num">Weekly RSI</th><th class="num">Prev week</th><th class="num">Monthly RSI</th>'
+    $('thead').innerHTML = `<tr class="grp-row"><th colspan="8"></th><th colspan="3" class="grp">Key parameters</th><th colspan="2"></th></tr>`
+      + '<tr><th>Symbol</th><th class="num">Close</th><th class="num">Day</th><th class="num">1M</th><th class="num">3M</th><th class="num">Weekly RSI</th><th class="num">Prev week</th><th class="num">Monthly RSI</th>'
       + '<th class="key">Fresh weekly cross</th><th class="key">Monthly also &gt; 70</th><th class="key">EMA 200 cross</th><th>Strategy signal</th><th>Segment</th></tr>';
-    $('tbody').innerHTML = rows.length ? rows.map((r) => `<tr class="${r.wf ? 'focus' : ''}">${symCell(r.s)}<td class="num">${fmt(r.close)}</td><td class="num">${rsiCell(r.rw)}</td><td class="num">${fmt(r.rwp, 1)}</td><td class="num">${rsiCell(r.rm)}</td>`
+    $('tbody').innerHTML = rows.length ? rows.map((r) => `<tr class="${r.wf ? 'focus' : ''}">${symCell(r.s)}<td class="num">${fmt(r.close)}</td>${moveCells(r.s)}<td class="num">${rsiCell(r.rw)}</td><td class="num">${fmt(r.rwp, 1)}</td><td class="num">${rsiCell(r.rm)}</td>`
       + `<td class="key">${r.wf ? tick + ' fresh' : ''}</td><td class="key">${(r.rm || 0) > L ? tick + (r.mf ? ' <span class="pill buy">fresh</span>' : '') : ''}</td>`
       + `<td class="key nowrap">${[xTag(r.xd, 'D'), xTag(r.xw, 'W')].filter(Boolean).join(' · ')}</td><td class="why">${esc((sig[r.s] || []).join(' · '))}</td><td class="why">${segTag(r)}</td></tr>`).join('')
-      : '<tr><td class="empty" colspan="10">Nothing here today.</td></tr>';
+      : '<tr><td class="empty" colspan="13">Nothing here today.</td></tr>';
   }
 
   function emaRows(uni) {
@@ -921,17 +934,17 @@
       + `A weekly candle still forming has only part of its volume, so weekly ratios read low until Friday. "Back across now" under Cross = the latest close is already back on the other side of EMA200. Click a header to sort.`;
     let rows = all.filter((r) => (o.dir === 'all' || r.dir === o.dir) && (o.tf === 'all' || r.tf === o.tf) && (!o.vol || volOk(r.x))
       && (o.seg === 'all' || r.seg === o.seg) && (!q || r.s.toLowerCase().includes(q)));
-    const v = (r) => ({ s: r.s, tf: r.tf, dir: r.dir, ago: r.ago, close: r.close, ema: r.x.ema, dist: r.x.dist, vol: r.vol, rw: r.rw, rm: r.rm, seg: r.seg }[o.sk]);
+    const v = (r) => ({ s: r.s, tf: r.tf, dir: r.dir, ago: r.ago, close: r.close, d1: moveOf(r.s, 'd1'), m1: moveOf(r.s, 'm1'), m3: moveOf(r.s, 'm3'), ema: r.x.ema, dist: r.x.dist, vol: r.vol, rw: r.rw, rm: r.rm, seg: r.seg }[o.sk]);
     rows.sort((a, b) => { const x = v(a), y = v(b); if (x == null) return 1; if (y == null) return -1; return typeof x === 'string' ? o.sd * x.localeCompare(y) : o.sd * (x - y); });
     shown = [...new Set(rows.map((r) => r.s))].map((s) => [s]);
     const up = rows.filter((r) => r.dir === 'up').length;
     setCount(rows.length, all.length, `EMA 200 crosses (${up} up · ${rows.length - up} down)`);
     const sig = sigMap();
-    const cols = [['Symbol', 's'], ['TF', 'tf'], ['Cross', 'dir'], ['When', 'ago'], ['Close', 'close', 1], ['200-day EMA', 'ema', 1], ['% from EMA', 'dist', 1], ['Volume ×', 'vol', 1], ['RSI W', 'rw', 1], ['RSI M', 'rm', 1], ['Strategy signal'], ['Segment', 'seg']];
+    const cols = [['Symbol', 's'], ['TF', 'tf'], ['Cross', 'dir'], ['When', 'ago'], ['Close', 'close', 1], ['Day', 'd1', 1], ['1M', 'm1', 1], ['3M', 'm3', 1], ['200-day EMA', 'ema', 1], ['% from EMA', 'dist', 1], ['Volume ×', 'vol', 1], ['RSI W', 'rw', 1], ['RSI M', 'rm', 1], ['Strategy signal'], ['Segment', 'seg']];
     $('thead').innerHTML = '<tr>' + cols.map(([l, k, n]) => `<th class="${n ? 'num' : ''}${k === o.sk ? ' sorted' : ''}"${k ? ` data-k="${k}"` : ''}>${l}${k === o.sk ? (o.sd < 0 ? ' ↓' : ' ↑') : ''}</th>`).join('') + '</tr>';
     $('thead').querySelectorAll('th[data-k]').forEach((th) => th.onclick = () => { const k = th.dataset.k; if (o.sk === k) o.sd = -o.sd; else { o.sk = k; o.sd = ['s', 'tf', 'dir', 'ago', 'seg'].includes(k) ? 1 : -1; } viewEma(); });
     $('tbody').innerHTML = rows.length ? rows.map((r) => `<tr>${symCell(r.s)}<td>${r.tf}</td><td>${r.dir === 'up' ? '<span class="pill buy">↑ up</span>' : '<span class="pill sell">↓ down</span>'}${r.x.still ? '' : '<div class="why">back across now</div>'}</td>`
-      + `<td class="nowrap">${when(r.x, r.tf)}<div class="why">${r.tf === 'W' ? 'week of ' : ''}${dmy(r.x.date)}</div></td><td class="num">${fmt(r.close)}</td><td class="num">${fmt(r.x.ema)}</td><td class="num">${pct(r.x.dist)}</td>`
+      + `<td class="nowrap">${when(r.x, r.tf)}<div class="why">${r.tf === 'W' ? 'week of ' : ''}${dmy(r.x.date)}</div></td><td class="num">${fmt(r.close)}</td>${moveCells(r.s)}<td class="num">${fmt(r.x.ema)}</td><td class="num">${pct(r.x.dist)}</td>`
       + `<td class="num">${volOk(r.x) ? '<b>' : ''}${r.vol != null ? fmt(r.vol, 1) + '×' : '–'}${volOk(r.x) ? '</b>' : ''}</td><td class="num">${rsiCell(r.rw)}</td><td class="num">${rsiCell(r.rm)}</td>`
       + `<td class="why">${esc((sig[r.s] || []).join(' · '))}</td><td class="why">${segTag(r)}</td></tr>`).join('')
       : `<tr><td class="empty" colspan="${cols.length}">No EMA 200 crosses with these filters.</td></tr>`;

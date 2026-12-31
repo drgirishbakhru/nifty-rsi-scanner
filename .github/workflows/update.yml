@@ -63,6 +63,7 @@ jobs:
             app/data/nifty500.csv
             app/data/universe_wide.csv
             app/data/nse_cm
+            app/data/index/nse_oi
             app/data/kite_quoted_days.json
             app/data/yahoo_ref_checked
           key: candles-${{ github.run_id }}
@@ -101,6 +102,7 @@ jobs:
             app/data/nifty500.csv
             app/data/universe_wide.csv
             app/data/nse_cm
+            app/data/index/nse_oi
             app/data/kite_quoted_days.json
             app/data/yahoo_ref_checked
           key: candles-${{ github.run_id }}
